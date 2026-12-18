@@ -46,8 +46,13 @@ export function createApi(repository: Repository) {
         const plot = source.plan.plots.find((entry) => entry.id === share.plotId);
         if (!plot) return fail(404, 'This plot is no longer in the plan.');
         const slot = source.plan.optimized.bookings.find((entry) => entry.plotId === plot.id);
-        return reply(200, { plot, booking: slot ? { start: slot.start, end: slot.end } : null,
-          completed: source.plan.completed.some((entry) => entry.plotId === plot.id), updatedAt: source.plan.activity[0]?.at ?? null });
+        return reply(200, {
+          plot,
+          booking: slot ? { start: slot.start, end: slot.end } : null,
+          completed: source.plan.completed.some((entry) => entry.plotId === plot.id),
+          updatedAt: source.plan.activity[0]?.at ?? null,
+          outages: source.plan.outages.map(({ start, end }) => ({ start, end })),
+        });
       }
 
       const key = keyFor('PLAN', token);

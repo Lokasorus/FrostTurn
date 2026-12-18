@@ -242,6 +242,11 @@ input::placeholder { color: #65766c; }
 .grower-ticket dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; border-top: 1px solid var(--border); margin: 15px 0 0; padding-top: 12px; }
 .grower-ticket dt { font-size: 11px; color: var(--muted); }
 .grower-ticket dd { font-size: 14px; font-weight: 800; margin: 4px 0 0; overflow-wrap: anywhere; }
+.grower-outages { margin-top: 14px; padding: 10px 12px; background: var(--rust-wash); color: #76391f; border-radius: 7px; }
+.grower-outages h3 { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.grower-outages ul { list-style: none; padding: 0; margin: 6px 0 2px; }
+.grower-outages li { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 800; }
+.grower-outages li span, .grower-outages p { color: #76452e; font-size: 11px; font-weight: 650; }
 .grower-note { color: var(--muted); font-size: 12px; margin-top: 10px; }
 
 @media (max-width: 1200px) {

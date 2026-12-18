@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, CircleAlert, CircleCheck, Droplets, MapPin, RefreshCw } from 'lucide-react';
+import { CalendarClock, CircleAlert, CircleCheck, Droplets, MapPin, RefreshCw, ZapOff } from 'lucide-react';
 import { ApiError, api } from './client';
 import { clockText, type GrowerView } from './domain/model';
 
@@ -7,19 +7,21 @@ const translations = {
   en: {
     title: 'Your pump turn', location: 'Community pump 01, Bharatpur', loading: 'Loading your turn…',
     unavailable: 'This link is unavailable. Ask your pump operator for a new one.', retry: 'Try again', refresh: 'Refresh schedule',
-    ready: 'Turn scheduled', done: 'Turn complete', wait: 'Backup needed',
+    ready: 'Turn scheduled', done: 'Turn complete', wait: 'No turn before deadline',
     readyHelp: 'Be ready at the pump by the start of your turn. Refresh this page for changes.',
     doneHelp: 'Your pump operator marked this turn complete.',
-    waitHelp: 'There is no available turn before your deadline. Contact your pump operator to discuss a backup.',
+    waitHelp: 'Your plot currently has no pump turn before its deadline. Refresh this page for changes.',
+    outage: 'Recorded pump outage', outageEnd: 'Restoration time is an estimate.',
     deadline: 'Finish by', minutes: 'Pump time', crop: 'Crop', timeZone: 'India Standard Time', sample: 'FrostTurn pilot demonstration',
   },
   hi: {
     title: 'पंप पर आपकी बारी', location: 'सामुदायिक पंप 01, भरतपुर', loading: 'आपकी बारी की जानकारी आ रही है…',
     unavailable: 'यह लिंक उपलब्ध नहीं है। पंप संचालक से नया लिंक माँगें।', retry: 'फिर कोशिश करें', refresh: 'समय फिर से देखें',
-    ready: 'बारी तय है', done: 'बारी पूरी हुई', wait: 'दूसरा इंतज़ाम ज़रूरी है',
+    ready: 'बारी तय है', done: 'बारी पूरी हुई', wait: 'तय समय से पहले बारी नहीं मिली',
     readyHelp: 'अपनी बारी शुरू होने से पहले पंप पर पहुँचें। समय में बदलाव देखने के लिए पेज फिर से खोलें।',
     doneHelp: 'पंप संचालक ने आपकी बारी पूरी होने की पुष्टि कर दी है।',
-    waitHelp: 'तय समय से पहले पंप खाली नहीं है। दूसरे इंतज़ाम के लिए पंप संचालक से बात करें।',
+    waitHelp: 'आपके खेत के लिए तय समय से पहले पंप की बारी नहीं मिली है। बदलाव देखने के लिए पेज फिर से खोलें।',
+    outage: 'पंप बंद रहने का समय', outageEnd: 'पंप दोबारा चालू होने का समय अनुमानित है।',
     deadline: 'इस समय तक पूरा करें', minutes: 'पंप का समय', crop: 'फ़सल', timeZone: 'भारतीय मानक समय', sample: 'FrostTurn का परीक्षण संस्करण',
   },
 };
@@ -43,7 +45,11 @@ export function Grower({ shareToken }: { shareToken: string }) {
   }, [shareToken]);
 
   useEffect(() => { void refresh(); }, [refresh]);
-  useEffect(() => { document.documentElement.lang = language; }, [language]);
+  useEffect(() => {
+    const previous = document.documentElement.lang;
+    document.documentElement.lang = language;
+    return () => { document.documentElement.lang = previous; };
+  }, [language]);
 
   const Icon = view?.completed ? CircleCheck : view?.booking ? CalendarClock : CircleAlert;
 
@@ -59,6 +65,11 @@ export function Grower({ shareToken }: { shareToken: string }) {
         <h2>{view.plot.name}</h2>
         {view.booking && <p className="grower-time"><bdi>{clockText(view.booking.start)}–{clockText(view.booking.end)}</bdi><small>{t.timeZone}</small></p>}
         <p>{view.completed ? t.doneHelp : view.booking ? t.readyHelp : t.waitHelp}</p>
+        {view.outages.length > 0 && <section className="grower-outages" aria-labelledby="grower-outage-title">
+          <h3 id="grower-outage-title"><ZapOff size={17} />{t.outage}</h3>
+          <ul>{view.outages.map(({ start, end }) => <li key={start}><bdi>{clockText(start)}–{clockText(end)}</bdi> <span>{t.timeZone}</span></li>)}</ul>
+          <p>{t.outageEnd}</p>
+        </section>}
         <dl><div><dt>{t.crop}</dt><dd>{language === 'hi' ? hindiCrops[view.plot.crop] ?? view.plot.crop : view.plot.crop}</dd></div><div><dt>{t.deadline}</dt><dd>{clockText(view.plot.deadline)}</dd></div><div><dt>{t.minutes}</dt><dd>{view.plot.minutes} {language === 'hi' ? 'मिनट' : 'min'}</dd></div></dl>
       </section>}
       <button className="button secondary" disabled={isLoading} onClick={() => void refresh()}><RefreshCw size={17} />{error ? t.retry : t.refresh}</button>

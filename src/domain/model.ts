@@ -36,6 +36,7 @@ export interface GrowerView {
   booking: Slot | null;
   completed: boolean;
   updatedAt: string | null;
+  outages: Slot[];
 }
 
 export function clockText(minutes: number) {

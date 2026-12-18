@@ -34,7 +34,7 @@ export function OutageForm({ plan, busy, submit }: { plan: PlanView; busy: boole
     {!!plan.outages.length && <div className="recorded-outages"><h3>Recorded outages</h3>{plan.outages.map((outage) => <div key={outage.id}><span><strong>{outage.reason}</strong><small>{clockText(outage.start)}–{clockText(outage.end)} IST</small></span><button className="icon-button" disabled={busy} aria-label={`Remove outage ${clockText(outage.start)} to ${clockText(outage.end)}`} onClick={() => submit({ type: 'clear-outage', id: outage.id })}><Trash2 size={17} /></button></div>)}</div>}
     <p>Block the time the pump is offline. FrostTurn will update the remaining turns.</p>
     <form className="dialog-form" onSubmit={report}>
-      <div className="field-pair"><TimeField name="start" label="Power cut starts" defaultValue={1035} /><TimeField name="end" label="Power returns" defaultValue={1110} /></div>
+      <div className="field-pair"><TimeField name="start" label="Outage starts" defaultValue={1035} /><TimeField name="end" label="Estimated restoration" defaultValue={1110} /></div>
       <label>Reason<select name="reason"><option>Power cut</option><option>Pump maintenance</option><option>Water supply interrupted</option></select></label>
       <button className="button primary" disabled={busy}><ZapOff size={17} />{busy ? 'Updating plan…' : 'Apply outage'}</button>
     </form>
@@ -64,7 +64,7 @@ export function PlotDetails({ plan, plot, busy, submit, share }: { plan: PlanVie
   const completed = plan.completed.some((entry) => entry.plotId === plot.id);
   return <>
     <div className="detail-status"><strong>{completed ? 'Turn complete' : booking ? `${clockText(booking.start)}–${clockText(booking.end)} IST` : 'Needs backup'}</strong><span>{plot.crop} · {plot.minutes} min · Finish by {clockText(plot.deadline)} IST</span></div>
-    <p>{booking ? 'Share the latest turn with this grower. The link shows only this plot.' : 'There is no available turn before this deadline. Share the status so the grower can contact the operator.'}</p>
+    <p>{booking ? 'Share the latest turn with this grower. The link shows only this plot.' : 'Share the missed turn and recorded outage so the grower can decide what to do.'}</p>
     <div className="detail-actions"><button className="button primary" disabled={busy || sharing} onClick={async () => { setSharing(true); const url = await share(); if (url) setLink(url); setSharing(false); }}><ExternalLink size={16} />{sharing ? 'Creating link…' : 'Create grower link'}</button>
       {booking && !completed && <button className="button secondary" disabled={busy} onClick={() => submit({ type: 'complete', id: plot.id })}><Check size={17} />Mark complete</button>}
       {!completed && <button className="button text-button danger" disabled={busy} onClick={() => submit({ type: 'remove', id: plot.id })}><Trash2 size={17} />Remove request</button>}</div>
