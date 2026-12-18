@@ -33,7 +33,7 @@ FrostTurn helps a Bharatpur shared-pump operator allocate one evening of irrigat
 | Core workflow | All 12 sample plots fit at first. On the 17:15–18:30 outage, the Smart plan fits 11 and Booking order fits 9. Station Edge is the missed plot. |
 | Browser | Verified desktop and mobile, outage entry, strategy comparison, request search and addition, activity log, keyboard focus, and the bilingual grower link. |
 | Tests | Eight scheduler and API tests pass without additional services. The ninth passes against AWS DynamoDB Local 3.3.2, exercising the production adapter, concurrent writes, and grower reads. |
-| Infrastructure | Vite build and CDK synthesis passed. The stack defines CloudFront, private S3, HTTP API Gateway, Lambda, DynamoDB, CloudWatch, X-Ray, and an optional AWS Budget. AWS deployment and live endpoint checks are pending. |
+| Infrastructure | Vite build and CDK synthesis passed. The stack defines CloudFront, private S3, HTTP API Gateway, Lambda, DynamoDB, CloudWatch, X-Ray, and an optional AWS Budget. The participant signed into Console Home. S3 and CloudShell redirected to the AWS account setup screen, so provisioning remains blocked. |
 | Performance | A local in-memory read test returned 1,200 HTTP 200 responses at concurrency 16. The live AWS stage defaults to 40 requests/sec with tighter limits on session creation and sharing. Record live results separately. |
 | Repository | Local Git history starts Dec 18. No Git remote, public repository, final recording, or submission was created by the existing session. Verify the latest state before acting. |
 
@@ -53,7 +53,7 @@ FrostTurn helps a Bharatpur shared-pump operator allocate one evening of irrigat
 
 The participant's completion target is **Dec 20, 2026 at 3:00 PM IST**, ahead of the official submission deadline. Try to deploy and verify on Dec 19 so Dec 20 can focus on the recording, writeup, and final checks.
 
-- [ ] Verify that an authorized AWS session exists and that it belongs to the account holding the credits. Confirm account plan and available credits. Follow `docs/aws.md` to bootstrap, review, and deploy.
+- [ ] Recheck the participant's signed-in AWS account after activation. Confirm S3 and CloudShell open without redirecting to account setup, and use the account's authorized Region. Follow `docs/aws.md` to bootstrap, review, and deploy.
 - [ ] Open the resulting CloudFront URL and check `/api/health`. Point the browser smoke test at the live site and repeat the 75-minute outage, plan comparison, and Hindi grower view. Check the CloudWatch logs and capture live performance evidence within the configured rate limits.
 - [ ] On a phone, review the bilingual grower flow and apply any genuine operator or grower feedback supplied by the participant. Keep the sample results distinct from farm outcomes.
 - [ ] Prepare a public repository, a YouTube demo under three minutes showing AWS in use, and the short problem/build/AWS writeup. Ask the participant to authorize publishing and submission, then follow the [Winter Hacks event page](https://www.wemakedevs.org/aws/winter) and [tour rules](https://www.wemakedevs.org/aws/rules). The stated deadline is midnight IST at the end of Dec 20, 2026.

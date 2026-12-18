@@ -7,6 +7,7 @@
 - Ran the scheduler and API tests for overlapping intervals, fixed completed turns, tie-breaking, an independent exhaustive checker, simultaneous saves, link isolation, invalid data, and updating an existing grower link after a turn is lost.
 - Verified the production repository adapter with DynamoDB Local 3.3.2. The integration test checked versioned writes, concurrent updates, and live grower reads through the real DynamoDB SDK. All nine tests passed with the local database running.
 - Built the React production bundle and synthesized AWS CDK locally. An AWS CloudFormation deployment and an AWS load test remain to be verified against an authorized account.
+- Confirmed access to AWS Console Home on the Free Plan. AWS redirected the S3 console in Mumbai and Stockholm and the Mumbai CloudShell page to **Complete your account setup**. No FrostTurn resources were created. Recheck after account activation before provisioning or troubleshooting the stack itself.
 - The local read benchmark returned 1,200 successful responses at concurrency 16 in 0.379 seconds, with p95 of 9.24 ms on the same machine. It uses the in-memory adapter and is a regression check, not an AWS performance result.
 
 Reproduce the local checks with `npm test`, `node scripts/browser-check.mjs`, and `node scripts/load-check.mjs` while Vite is running on port 4173. Set `FROSTTURN_SCREENSHOTS` to a scratch directory if you need visual captures.
