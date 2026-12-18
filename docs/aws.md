@@ -22,19 +22,36 @@ Use temporary credentials for an AWS Management Console account with permissions
    ```
 
    To opt into an account-wide AWS Budgets email alert, add `--parameters BudgetEmail=YOUR_EMAIL` to the deploy command. Review the AWS plan and remaining credits in Billing first. AWS Budgets sends alerts. The API has its own request throttles.
-5. Open `WebsiteUrl` from the CloudFormation outputs. `HealthUrl` should return `{"status":"ok"}`. Follow the full demo workflow and check the Lambda and DynamoDB metrics in CloudWatch. For the developer browser smoke checks, set `FROSTTURN_URL` to the CloudFront HTTPS origin. Use `CHROME_PATH` for a locally installed Chrome, or run `npx playwright install chromium` first.
+5. Open `WebsiteUrl` from the CloudFormation outputs. `HealthUrl` should return `{"status":"ok"}`. Follow the full demo workflow and check the Lambda and DynamoDB metrics in CloudWatch. For browser smoke checks, set `FROSTTURN_URL` to the HTTPS origin reported by `WebsiteUrl`. Use `CHROME_PATH` for a locally installed Chrome, or run `npx playwright install chromium` first.
 
    ```bash
    node scripts/browser-check.mjs
    ```
 
+### Deploy through the AWS Console
+
+If S3 and CloudFormation are enabled while CloudShell is still starting, use a private S3 staging bucket in the stack’s Region and upload the packaged CDK assets through the S3 console. Keep S3 Block Public Access and S3-managed encryption enabled. This route uses CloudFormation directly and skips creating the standard CDK bootstrap stack.
+
+Run `npm ci` and `npm run build`. Set `AWS_REGION` and `AWS_DEFAULT_REGION` to the destination Region before synthesis. Replace `ASSET_BUCKET` in both commands with the staging bucket name. Use a fresh upload directory on subsequent builds.
+
+```bash
+npm run infra -- synth --quiet -c consoleAssetBucket=ASSET_BUCKET
+python scripts/prepare-console-assets.py cdk.out cdk.out/console-upload ASSET_BUCKET ap-south-1
+```
+
+Upload all files from `cdk.out/console-upload` at the staging bucket’s root. In CloudFormation, create the stack in that Region using the S3 URL for `FrostTurn.template.json`. Keep `BudgetEmail` blank unless an email alert has been requested. Review the application IAM roles, acknowledge creation, and wait for `CREATE_COMPLETE` before checking the outputs. Keep the staging assets while the stack is active so CloudFormation can use them for updates or rollback.
+
+### Serve the site through API Gateway
+
+When AWS account verification blocks new CloudFront distributions, add `-c delivery=gateway` to synthesis or deployment. Explicit API Gateway routes for the site and assets read files from private S3 via Lambda. The application keeps one HTTPS origin, and hashed JavaScript and CSS get immutable cache headers. The API routes and DynamoDB storage work the same way in both deployment modes. After AWS clears CloudFront provisioning, a stack update can turn on the default `delivery=cloudfront` mode.
+
 ## Services
 
 | Service | What it does |
 | --- | --- |
-| Amazon CloudFront | Serves the app over HTTPS. Sends `/api/*` to API Gateway without caching responses. |
-| Amazon S3 | Stores the static build in a private bucket. CloudFront signs origin requests. |
-| Amazon API Gateway | Defines the five endpoint paths and applies route-level throttles. |
+| Amazon CloudFront | In edge delivery mode, serves the app over HTTPS and forwards `/api/*` without caching responses. |
+| Amazon S3 | Stores the static build in a private bucket. The delivery mode grants access to CloudFront or the application’s Lambda function. |
+| Amazon API Gateway | Defines the five API paths and applies route-level throttles. In gateway delivery mode, also provides the HTTPS origin for the website. |
 | AWS Lambda | Validates, schedules, and serves requests. Stateless between invocations. |
 | Amazon DynamoDB | Stores versioned plans and grower links. Uses conditional writes and automatic expiry. |
 | Amazon CloudWatch and Logs | Record request status and function failures. Logs expire after one week. |

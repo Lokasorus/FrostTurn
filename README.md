@@ -4,6 +4,8 @@ Plan one shared irrigation pump around local crop deadlines. When an outage remo
 
 The demo uses fictional plots in Bharatpur, Rajasthan. The operator supplies crop deadlines and pumping durations. Each grower can open an individual read-only link in Hindi or English. See the [product brief](PRODUCT.md) and [design decisions](DESIGN.md).
 
+[Open the live AWS demo](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/)
+
 ## Run it locally
 
 Use Node.js 22 or later.

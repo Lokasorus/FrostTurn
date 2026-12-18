@@ -6,6 +6,7 @@ import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
@@ -13,15 +14,19 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as deployment from 'aws-cdk-lib/aws-s3-deployment';
 import type { Construct } from 'constructs';
 
+interface FrostTurnProps extends StackProps {
+  delivery: 'cloudfront' | 'gateway';
+}
+
 export class FrostTurnStack extends Stack {
-  constructor(scope: Construct, id: string, props?: StackProps) {
+  constructor(scope: Construct, id: string, props: FrostTurnProps) {
     super(scope, id, props);
 
     const table = new dynamodb.Table(this, 'Plans', {
       partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       timeToLiveAttribute: 'expiresAt',
-      removalPolicy: RemovalPolicy.RETAIN,
+      removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     });
 
     const apiLogs = new logs.LogGroup(this, 'ApiFunctionLogs', {
@@ -42,8 +47,8 @@ export class FrostTurnStack extends Stack {
     });
     table.grant(handler, 'dynamodb:GetItem', 'dynamodb:PutItem');
 
+    const integration = new HttpLambdaIntegration('SchedulerIntegration', handler, { scopePermissionToRoute: false });
     const gateway = new apigateway.HttpApi(this, 'HttpApi');
-    const integration = new HttpLambdaIntegration('SchedulerIntegration', handler);
     const routes = [
       ['/api/health', [apigateway.HttpMethod.GET]],
       ['/api/plans', [apigateway.HttpMethod.POST]],
@@ -52,6 +57,11 @@ export class FrostTurnStack extends Stack {
       ['/api/grower', [apigateway.HttpMethod.GET]],
     ] as const;
     const routeResources = routes.flatMap(([path, methods]) => gateway.addRoutes({ path, methods: [...methods], integration }));
+    if (props.delivery === 'gateway') {
+      for (const path of ['/', '/index.html', '/assets/{file}', '/fonts/{file}', '/mustard-field.webp']) {
+        routeResources.push(...gateway.addRoutes({ path, methods: [apigateway.HttpMethod.GET, apigateway.HttpMethod.HEAD], integration }));
+      }
+    }
     const accessLogs = new logs.LogGroup(this, 'HttpAccessLogs', {
       retention: logs.RetentionDays.ONE_WEEK,
       removalPolicy: RemovalPolicy.DESTROY,
@@ -59,9 +69,10 @@ export class FrostTurnStack extends Stack {
     const stage = gateway.defaultStage?.node.defaultChild as apigateway.CfnStage;
     stage.node.addDependency(...routeResources);
     stage.defaultRouteSettings = { throttlingRateLimit: 40, throttlingBurstLimit: 80 };
+    // The route settings map is passed through as native CloudFormation properties.
     stage.routeSettings = {
-      'POST /api/plans': { throttlingRateLimit: 2, throttlingBurstLimit: 5 },
-      'POST /api/share': { throttlingRateLimit: 4, throttlingBurstLimit: 8 },
+      'POST /api/plans': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
+      'POST /api/share': { ThrottlingRateLimit: 4, ThrottlingBurstLimit: 8 },
     };
     stage.accessLogSettings = { destinationArn: accessLogs.logGroupArn, format: JSON.stringify({
       requestId: '$context.requestId', method: '$context.httpMethod', status: '$context.status',
@@ -75,43 +86,17 @@ export class FrostTurnStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
       autoDeleteObjects: true,
     });
-    const securityHeaders = new cloudfront.ResponseHeadersPolicy(this, 'FrontendHeaders', {
-      securityHeadersBehavior: {
-        contentTypeOptions: { override: true },
-        frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
-        referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.NO_REFERRER, override: true },
-        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
-        contentSecurityPolicy: {
-          contentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
-          override: true,
-        },
-      },
-    });
-    const apiDomain = Fn.select(2, Fn.split('/', gateway.apiEndpoint));
-    const edge = new cloudfront.Distribution(this, 'Edge', {
-      defaultRootObject: 'index.html',
-      priceClass: cloudfront.PriceClass.PRICE_CLASS_200,
-      defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(bucket),
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        responseHeadersPolicy: securityHeaders,
-        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-      },
-      additionalBehaviors: {
-        'api/*': {
-          origin: new origins.HttpOrigin(apiDomain, { protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY }),
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
-          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
-        },
-      },
-    });
+    if (props.delivery === 'gateway') {
+      handler.addEnvironment('FRONTEND_BUCKET', bucket.bucketName);
+      handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [bucket.arnForObjects('*')] }));
+    }
+
+    const edge = props.delivery === 'cloudfront' ? this.createDistribution(bucket, gateway) : undefined;
     new deployment.BucketDeployment(this, 'UploadFrontend', {
       destinationBucket: bucket,
       sources: [deployment.Source.asset('dist')],
       distribution: edge,
-      distributionPaths: ['/', '/index.html', '/mustard-field.webp', '/fonts/*'],
+      distributionPaths: edge ? ['/', '/index.html', '/mustard-field.webp', '/fonts/*'] : undefined,
     });
 
     new cloudwatch.Alarm(this, 'FunctionErrorAlarm', {
@@ -145,8 +130,44 @@ export class FrostTurnStack extends Stack {
     });
     budget.cfnOptions.condition = emailProvided;
 
-    new CfnOutput(this, 'WebsiteUrl', { value: `https://${edge.distributionDomainName}` });
-    new CfnOutput(this, 'HealthUrl', { value: `https://${edge.distributionDomainName}/api/health` });
+    const website = edge ? `https://${edge.distributionDomainName}` : gateway.apiEndpoint;
+    new CfnOutput(this, 'WebsiteUrl', { value: website });
+    new CfnOutput(this, 'HealthUrl', { value: `${website}/api/health` });
     new CfnOutput(this, 'PlanTable', { value: table.tableName });
+  }
+
+  private createDistribution(bucket: s3.Bucket, gateway: apigateway.HttpApi) {
+    const securityHeaders = new cloudfront.ResponseHeadersPolicy(this, 'FrontendHeaders', {
+      securityHeadersBehavior: {
+        contentTypeOptions: { override: true },
+        frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
+        referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.NO_REFERRER, override: true },
+        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
+        contentSecurityPolicy: {
+          contentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+          override: true,
+        },
+      },
+    });
+    const apiDomain = Fn.select(2, Fn.split('/', gateway.apiEndpoint));
+    return new cloudfront.Distribution(this, 'Edge', {
+      defaultRootObject: 'index.html',
+      priceClass: cloudfront.PriceClass.PRICE_CLASS_200,
+      defaultBehavior: {
+        origin: origins.S3BucketOrigin.withOriginAccessControl(bucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        responseHeadersPolicy: securityHeaders,
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+      },
+      additionalBehaviors: {
+        'api/*': {
+          origin: new origins.HttpOrigin(apiDomain, { protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY }),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+        },
+      },
+    });
   }
 }
