@@ -15,7 +15,7 @@ If the original Codex session still has scheduled checkpoints enabled, pause the
 
 Paste this into the new session:
 
-> Continue the existing FrostTurn Winter Hacks project. Read `HANDOFF.md`, `PRODUCT.md`, and `docs/development.md` first. Check the actual Git state and follow the next unchecked milestone. Keep the Bharatpur pilot, the Hindi and English grower views, and the decision to show the outage and let the grower decide. Ask me for an authorized AWS console or CLI session if deployment is blocked. Keep the AI disclosure to the existing single line and keep genuine commit timestamps. Update this handoff and the export after significant progress. Before publishing the source or submitting the entry, confirm the intended destination and my authorization.
+> Continue the existing FrostTurn Winter Hacks project. Read `HANDOFF.md`, `PRODUCT.md`, and `docs/development.md` first. Check the actual Git state and follow the next unchecked milestone. Keep the Bharatpur pilot, the Hindi and English grower views, and the decision to show the outage and let the grower decide. Ask me for an authorized AWS console or CLI session if deployment is blocked. Keep the AI disclosure to one line and preserve real commit timestamps. Commit and push verified changes to the existing GitHub repository. Update this handoff and the export after significant progress. Confirm my authorization before uploading the demo or submitting the entry.
 
 ## Product and user decisions
 
@@ -35,7 +35,7 @@ FrostTurn helps a Bharatpur shared-pump operator allocate one evening of irrigat
 | Tests | Eight scheduler and API tests pass without additional services. The ninth passes against AWS DynamoDB Local 3.3.2, exercising the production adapter, concurrent writes, and grower reads. |
 | Infrastructure | `FrostTurnDemo` is serving the [live AWS demo](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/) in Mumbai through API Gateway, Lambda, private S3, and DynamoDB, with CloudWatch and X-Ray configured. The deployed desktop, mobile, and Hindi workflows passed. CloudFront mode remains available after AWS verifies the account. The verification case is open in AWS Support. |
 | Performance | The live read check returned 120 HTTP 200 responses at 12 requests/sec with p95 of 113.46 ms. It measured one plan. The stage defaults to 40 requests/sec with tighter limits on session creation and sharing. |
-| Repository | Local Git history starts Dec 18. No Git remote, public repository, final recording, or submission was created by the existing session. Verify the latest state before acting. |
+| Repository | The genuine Dec 18 history is on the public [Lokasorus/FrostTurn](https://github.com/Lokasorus/FrostTurn) repository. The final recording and submission are pending. Verify both the local and remote tips before acting. |
 
 ## Where to work
 
@@ -56,10 +56,11 @@ The participant's completion target is **Dec 20, 2026 at 3:00 PM IST**, ahead of
 - [x] Deploy `FrostTurnDemo` in Mumbai and verify the HTTPS URL, `/api/health`, desktop and mobile workflow, and live read check.
 - [ ] Check AWS Support for CloudFront verification. Preserve the live gateway URL until a CloudFront update has been tested. Use `docs/aws.md` for the console deployment path.
 - [ ] On a phone, review the bilingual grower flow and apply any genuine operator or grower feedback supplied by the participant. Keep the sample results distinct from farm outcomes.
-- [ ] Prepare a public repository, a YouTube demo under three minutes showing AWS in use, and the short problem/build/AWS writeup. Ask the participant to authorize publishing and submission, then follow the [Winter Hacks event page](https://www.wemakedevs.org/aws/winter) and [tour rules](https://www.wemakedevs.org/aws/rules). The stated deadline is midnight IST at the end of Dec 20, 2026.
+- [x] Push the actual project history to the participant’s public GitHub repository.
+- [ ] Prepare a YouTube demo under three minutes showing AWS in use and the short problem/build/AWS writeup. Confirm authorization to upload and submit, then follow the [Winter Hacks event page](https://www.wemakedevs.org/aws/winter) and [tour rules](https://www.wemakedevs.org/aws/rules). The stated deadline is midnight IST at the end of Dec 20, 2026.
 
 For a quick local check, use Node.js 22 or later and run `npm ci`, `npm test`, `npm run build`, and `npm run infra -- synth --quiet`. For the full browser flow, start `npm run dev -- --port 4173`, then run `node scripts/browser-check.mjs` with Playwright Chromium installed or `CHROME_PATH` set to Chrome. See `docs/development.md` to run DynamoDB Local.
 
 ## Refresh the portable archive
 
-After recording new state here and committing it, run `pwsh -File scripts/export-handoff.ps1`. The archive defaults to `FrostTurn-handoff.zip` beside the project folder. It contains this guide and a Git bundle of the committed branch and history. To publish later, set a new Git remote with the participant's authorization.
+After recording new state here and committing it, run `pwsh -File scripts/export-handoff.ps1`. The archive defaults to `FrostTurn-handoff.zip` beside the project folder. It contains this guide and a Git bundle of the committed branch and history. If you cloned from the bundle and plan to push, set `origin` to `https://github.com/Lokasorus/FrostTurn.git` and fetch before updating the branch.
