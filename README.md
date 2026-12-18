@@ -25,7 +25,7 @@ npm run build
 npm run infra -- synth --quiet
 ```
 
-See [AWS deployment and operations](docs/aws.md) for account setup, services, costs, and checks. The [demo outline](docs/demo.md) records the sequence to show judges. The [development log](docs/development.md) records measured results and open checkpoints.
+See [AWS deployment and operations](docs/aws.md) for account setup, services, costs, and checks. The [demo outline](docs/demo.md) records the sequence to show judges. The [development log](docs/development.md) records measured results. The [handoff guide](HANDOFF.md) describes how to continue in a new session.
 
 ## Credits
 
