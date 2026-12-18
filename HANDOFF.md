@@ -19,9 +19,9 @@ Paste this into the new session:
 
 ## Product and user decisions
 
-FrostTurn helps a Bharatpur shared-pump operator allocate one evening of irrigation around crop deadlines. When the power goes out, it recalculates feasible turns and flags plots that no longer fit. A grower opens a read-only link for their own plot in Hindi or English. The link shows the missed turn and the recorded outage with estimated restoration. The grower decides what to do next.
+FrostTurn gives each signed-in operator a persistent workspace for creating and reopening daily shared-pump schedules. Operators set pump hours, edit requests, and report outages. A grower opens a read-only link for their own plot and date in Hindi or English. The link shows the missed turn and the recorded outage with estimated restoration. The grower decides what to do next.
 
-- Use operator-supplied deadlines and pump durations. The prototype has one pump, 15-minute slots, at most 14 plots, and synthetic sample data. Treat local operating assumptions as unverified until a local operator confirms them.
+- Use operator-supplied deadlines and pump durations. Each schedule covers one pump and date, with 15-minute slots and at most 14 requests. The public sample workspace uses fictional data. Treat local operating assumptions as unverified until a local operator confirms them.
 - Keep the UI usable on phones and visually consistent with `DESIGN.md`. The participant asked to use Impeccable, UI UX Pro Max, and Frontend Design. `DESIGN.md` records the resulting design decisions so they carry over if those skills are unavailable to the new session.
 - Keep the user’s actual product decisions in `PRODUCT.md` and the required AI credit as a single line in the README and submission writeup. Keep real authorship and dated Git history. Scheduled checkpoints are for substantive work and verification.
 - Use AWS services that support the product and respect the available credits. The intended Region is `ap-south-1`. Review billing and obtain an authorized temporary AWS session before deploying. Use AWS sign-in directly. Keep passwords, access keys, and codes out of chat and this repository.
@@ -30,10 +30,10 @@ FrostTurn helps a Bharatpur shared-pump operator allocate one evening of irrigat
 
 | Area | Evidence |
 | --- | --- |
-| Core workflow | All 12 sample plots fit at first. On the 17:15–18:30 outage, the Smart plan fits 11 and Booking order fits 9. Station Edge is the missed plot. |
+| Core workflow | Verified live Cognito sign-in, separate plans on two dates, custom pump hours, a plot update after an outage, a Hindi grower link, and persistence across reload. In the sample workspace, 11 of 12 plots fit after the 17:15–18:30 outage, compared with 9 in booking order. |
 | Browser | Verified desktop and mobile, outage entry, strategy comparison, request search and addition, activity log, keyboard focus, and the bilingual grower link. |
-| Tests | Eight scheduler and API tests pass without additional services. The ninth passes against AWS DynamoDB Local 3.3.2, exercising the production adapter, concurrent writes, and grower reads. |
-| Infrastructure | `FrostTurnDemo` is serving the [live AWS demo](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/) in Mumbai through API Gateway, Lambda, private S3, and DynamoDB, with CloudWatch and X-Ray configured. The deployed desktop, mobile, and Hindi workflows passed. CloudFront mode remains available after AWS verifies the account. The verification case is open in AWS Support. |
+| Tests | 14 tests passed with DynamoDB Local, covering schedule calculations, operator isolation, dates, the DynamoDB index, conditional writes, and scoped grower links. Both browser workflows passed locally, and the signed-in product workflow passed in AWS. |
+| Infrastructure | `FrostTurnDemo` runs in Mumbai through API Gateway, Lambda, private S3, DynamoDB, and Cognito, with CloudWatch and X-Ray configured. CloudFront verification is pending with AWS Support. |
 | Performance | The live read check returned 120 HTTP 200 responses at 12 requests/sec with p95 of 113.46 ms. It measured one plan. The stage defaults to 40 requests/sec with tighter limits on session creation and sharing. |
 | Repository | The genuine Dec 18 history is on the public [Lokasorus/FrostTurn](https://github.com/Lokasorus/FrostTurn) repository. The final recording and submission are pending. Verify both the local and remote tips before acting. |
 
@@ -54,6 +54,7 @@ FrostTurn helps a Bharatpur shared-pump operator allocate one evening of irrigat
 The participant's completion target is **Dec 20, 2026 at 3:00 PM IST**, ahead of the official submission deadline. Try to deploy and verify on Dec 19 so Dec 20 can focus on the recording, writeup, and final checks.
 
 - [x] Deploy `FrostTurnDemo` in Mumbai and verify the HTTPS URL, `/api/health`, desktop and mobile workflow, and live read check.
+- [x] Deploy Cognito operator accounts, dated persistence, editable requests, custom hours, and the upcoming-schedule index. Verify sign-in and sign-out against the live stack.
 - [ ] Check AWS Support for CloudFront verification. Preserve the live gateway URL until a CloudFront update has been tested. Use `docs/aws.md` for the console deployment path.
 - [ ] On a phone, review the bilingual grower flow and apply any genuine operator or grower feedback supplied by the participant. Keep the sample results distinct from farm outcomes.
 - [x] Push the actual project history to the participant’s public GitHub repository.

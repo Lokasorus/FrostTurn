@@ -1,9 +1,12 @@
 import type { PlanView } from '../src/domain/model';
 
+export const OPERATOR_DATE_INDEX = 'OperatorDates';
+
 export interface PlanRecord {
   kind: 'plan';
   plan: PlanView;
-  expiresAt: number;
+  operator?: string;
+  expiresAt?: number;
 }
 
 export interface ShareRecord {
@@ -15,10 +18,15 @@ export interface ShareRecord {
 
 export type RecordValue = PlanRecord | ShareRecord;
 
+export function isCurrent(record: RecordValue) {
+  return record.expiresAt === undefined || record.expiresAt * 1000 > Date.now();
+}
+
 export interface Repository {
   get(key: string): Promise<RecordValue | null>;
-  create(key: string, record: RecordValue): Promise<void>;
+  create(key: string, record: RecordValue): Promise<boolean>;
   update(key: string, version: number, record: PlanRecord): Promise<boolean>;
+  upcomingDates(operator: string, from: string): Promise<string[]>;
 }
 
 export class MemoryRepository implements Repository {
@@ -26,7 +34,7 @@ export class MemoryRepository implements Repository {
 
   async get(key: string) {
     const value = this.records.get(key);
-    if (!value || value.expiresAt * 1000 <= Date.now()) {
+    if (!value || !isCurrent(value)) {
       this.records.delete(key);
       return null;
     }
@@ -34,14 +42,19 @@ export class MemoryRepository implements Repository {
   }
 
   async create(key: string, record: RecordValue) {
-    if (this.records.has(key)) throw new Error('Record already exists.');
+    if (this.records.has(key)) return false;
     this.records.set(key, structuredClone(record));
+    return true;
   }
 
   async update(key: string, version: number, record: PlanRecord) {
     const current = this.records.get(key);
-    if (current?.kind !== 'plan' || current.plan.version !== version || current.expiresAt * 1000 <= Date.now()) return false;
+    if (current?.kind !== 'plan' || current.plan.version !== version || !isCurrent(current)) return false;
     this.records.set(key, structuredClone(record));
     return true;
+  }
+
+  async upcomingDates(operator: string, from: string) {
+    return [...this.records.values()].flatMap((record) => record.kind === 'plan' && record.operator === operator && record.plan.date && record.plan.date >= from ? [record.plan.date] : []).sort().slice(0, 15);
   }
 }

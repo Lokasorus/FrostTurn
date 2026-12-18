@@ -1,12 +1,12 @@
-import { SLOT_MINUTES, WINDOW_END, WINDOW_START, type Booking, type Plan, type Plot, type Schedule, type Slot } from './model.ts';
+import { DEFAULT_SETTINGS, SLOT_MINUTES, type Booking, type Plan, type Plot, type Schedule, type Slot } from './model.ts';
 
 export function overlaps(first: Slot, second: Slot) {
   return first.start < second.end && second.start < first.end;
 }
 
-function availableStarts(blocked: Slot[]) {
-  const availability = Array.from({ length: (WINDOW_END - WINDOW_START) / SLOT_MINUTES }, (_, index) => {
-    const start = WINDOW_START + index * SLOT_MINUTES;
+function availableStarts(window: Slot, blocked: Slot[]) {
+  const availability = Array.from({ length: (window.end - window.start) / SLOT_MINUTES }, (_, index) => {
+    const start = window.start + index * SLOT_MINUTES;
     return !blocked.some((slot) => overlaps(slot, { start, end: start + SLOT_MINUTES }));
   });
 
@@ -34,18 +34,19 @@ function summarize(plan: Plan, proposed: Booking[]): Schedule {
 export function buildSchedules(plan: Plan) {
   const finished = new Set(plan.completed.map((booking) => booking.plotId));
   const pending = plan.plots.filter((plot) => !finished.has(plot.id));
-  const starts = availableStarts([...plan.outages, ...plan.completed]);
+  const window = plan.settings ?? DEFAULT_SETTINGS;
+  const starts = availableStarts(window, [...plan.outages, ...plan.completed]);
 
   function place(plot: Plot, cursor: number) {
-    const start = starts[plot.minutes / SLOT_MINUTES][(cursor - WINDOW_START) / SLOT_MINUTES];
+    const start = starts[plot.minutes / SLOT_MINUTES][(cursor - window.start) / SLOT_MINUTES];
     if (start === -1) return null;
-    const minute = WINDOW_START + start * SLOT_MINUTES;
+    const minute = window.start + start * SLOT_MINUTES;
     const end = minute + plot.minutes;
     return end <= plot.deadline ? { plotId: plot.id, start: minute, end } : null;
   }
 
   const baselineBookings: Booking[] = [];
-  let cursor = WINDOW_START;
+  let cursor = window.start;
   for (const plot of pending) {
     const booking = place(plot, cursor);
     if (booking) {
@@ -60,7 +61,7 @@ export function buildSchedules(plan: Plan) {
   const ends = new Int16Array(stateCount).fill(-1);
   const last = new Int8Array(stateCount).fill(-1);
   const totals = new Uint8Array(stateCount);
-  ends[0] = WINDOW_START;
+  ends[0] = window.start;
   let best = 0;
 
   for (let mask = 0; mask < stateCount; mask++) {

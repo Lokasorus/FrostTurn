@@ -1,12 +1,14 @@
 import { ArrowUpRight, ChevronRight, ShieldCheck, TriangleAlert } from 'lucide-react';
-import { WINDOW_END, WINDOW_START, clockText, type PlanView, type Plot, type Slot } from './domain/model';
+import { DEFAULT_SETTINGS, SLOT_MINUTES, clockText, type PlanView, type Plot, type Slot } from './domain/model';
 
 export type Strategy = 'optimized' | 'baseline';
-const times = [960, 1020, 1080, 1140, 1200, 1260, 1320];
-const position = (minute: number) => `${(minute - WINDOW_START) / (WINDOW_END - WINDOW_START) * 100}%`;
-const segment = (slot: Slot) => ({ left: position(slot.start), width: position(WINDOW_START + slot.end - slot.start) });
-
 export function Timeline({ plan, strategy, setStrategy, select }: { plan: PlanView; strategy: Strategy; setStrategy: (value: Strategy) => void; select: (plot: Plot) => void }) {
+  const window = plan.settings ?? DEFAULT_SETTINGS;
+  const duration = window.end - window.start;
+  const ticks = Math.min(6, duration / SLOT_MINUTES);
+  const times = Array.from({ length: ticks + 1 }, (_, index) => window.start + Math.round(index * duration / (ticks * SLOT_MINUTES)) * SLOT_MINUTES);
+  const position = (minute: number) => `${(minute - window.start) / duration * 100}%`;
+  const segment = (slot: Slot) => ({ left: position(slot.start), width: `${(slot.end - slot.start) / duration * 100}%` });
   const results = plan[strategy];
   const bookings = new Map(results.bookings.map((booking) => [booking.plotId, booking]));
   const rows = [...plan.plots].sort((a, b) => (bookings.get(a.id)?.start ?? Infinity) - (bookings.get(b.id)?.start ?? Infinity));

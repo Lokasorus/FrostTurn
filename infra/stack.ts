@@ -1,10 +1,12 @@
 import { Duration, Fn, RemovalPolicy, Stack, CfnOutput, CfnParameter, CfnCondition, type StackProps } from 'aws-cdk-lib';
 import * as apigateway from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as budgets from 'aws-cdk-lib/aws-budgets';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
@@ -13,6 +15,7 @@ import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as deployment from 'aws-cdk-lib/aws-s3-deployment';
 import type { Construct } from 'constructs';
+import { OPERATOR_DATE_INDEX } from '../server/repository';
 
 interface FrostTurnProps extends StackProps {
   delivery: 'cloudfront' | 'gateway';
@@ -27,6 +30,12 @@ export class FrostTurnStack extends Stack {
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       timeToLiveAttribute: 'expiresAt',
       removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
+    });
+    table.addGlobalSecondaryIndex({
+      indexName: OPERATOR_DATE_INDEX,
+      partitionKey: { name: 'operator', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'scheduledDate', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.KEYS_ONLY,
     });
 
     const apiLogs = new logs.LogGroup(this, 'ApiFunctionLogs', {
@@ -46,11 +55,13 @@ export class FrostTurnStack extends Stack {
       bundling: { minify: true, target: 'node22', bundleAwsSDK: true },
     });
     table.grant(handler, 'dynamodb:GetItem', 'dynamodb:PutItem');
+    handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${table.tableArn}/index/${OPERATOR_DATE_INDEX}`] }));
 
     const integration = new HttpLambdaIntegration('SchedulerIntegration', handler, { scopePermissionToRoute: false });
     const gateway = new apigateway.HttpApi(this, 'HttpApi');
     const routes = [
       ['/api/health', [apigateway.HttpMethod.GET]],
+      ['/api/config', [apigateway.HttpMethod.GET]],
       ['/api/plans', [apigateway.HttpMethod.POST]],
       ['/api/plan', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PATCH]],
       ['/api/share', [apigateway.HttpMethod.POST]],
@@ -62,6 +73,23 @@ export class FrostTurnStack extends Stack {
         routeResources.push(...gateway.addRoutes({ path, methods: [apigateway.HttpMethod.GET, apigateway.HttpMethod.HEAD], integration }));
       }
     }
+
+    const operators = new cognito.UserPool(this, 'Operators', {
+      featurePlan: cognito.FeaturePlan.LITE,
+      selfSignUpEnabled: true,
+      signInAliases: { email: true },
+      autoVerify: { email: true },
+      standardAttributes: { email: { required: true, mutable: true } },
+      accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      passwordPolicy: { minLength: 12 },
+      removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
+    });
+    const loginPrefix = new CfnParameter(this, 'OperatorLoginPrefix', {
+      type: 'String', default: 'frostturn-auth-a833d2', description: 'Unique Cognito managed sign-in prefix in this AWS Region.',
+    });
+    const login = operators.addDomain('OperatorLogin', { cognitoDomain: { domainPrefix: loginPrefix.valueAsString } });
+    const issuer = `https://cognito-idp.${this.region}.amazonaws.com/${operators.userPoolId}`;
+    const authOrigins = [`https://cognito-idp.${this.region}.amazonaws.com`, login.baseUrl()];
     const accessLogs = new logs.LogGroup(this, 'HttpAccessLogs', {
       retention: logs.RetentionDays.ONE_WEEK,
       removalPolicy: RemovalPolicy.DESTROY,
@@ -91,7 +119,7 @@ export class FrostTurnStack extends Stack {
       handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [bucket.arnForObjects('*')] }));
     }
 
-    const edge = props.delivery === 'cloudfront' ? this.createDistribution(bucket, gateway) : undefined;
+    const edge = props.delivery === 'cloudfront' ? this.createDistribution(bucket, gateway, authOrigins) : undefined;
     new deployment.BucketDeployment(this, 'UploadFrontend', {
       destinationBucket: bucket,
       sources: [deployment.Source.asset('dist')],
@@ -131,12 +159,33 @@ export class FrostTurnStack extends Stack {
     budget.cfnOptions.condition = emailProvided;
 
     const website = edge ? `https://${edge.distributionDomainName}` : gateway.apiEndpoint;
+    const operatorClient = operators.addClient('OperatorWeb', {
+      generateSecret: false,
+      preventUserExistenceErrors: true,
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL],
+        callbackUrls: [`${website}/`],
+        logoutUrls: [`${website}/`],
+      },
+    });
+    handler.addEnvironment('OPERATOR_ISSUER', issuer);
+    handler.addEnvironment('OPERATOR_CLIENT_ID', operatorClient.userPoolClientId);
+    handler.addEnvironment('OPERATOR_LOGIN', login.baseUrl());
+    const operatorAuthorizer = new HttpJwtAuthorizer('OperatorAuthorizer', issuer, { jwtAudience: [operatorClient.userPoolClientId] });
+    for (const [path, methods] of [
+      ['/api/operator/plan', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PUT, apigateway.HttpMethod.PATCH]],
+      ['/api/operator/share', [apigateway.HttpMethod.POST]],
+      ['/api/operator/dates', [apigateway.HttpMethod.GET]],
+    ] as const) {
+      gateway.addRoutes({ path, methods: [...methods], integration, authorizer: operatorAuthorizer, authorizationScopes: ['openid'] });
+    }
     new CfnOutput(this, 'WebsiteUrl', { value: website });
     new CfnOutput(this, 'HealthUrl', { value: `${website}/api/health` });
     new CfnOutput(this, 'PlanTable', { value: table.tableName });
   }
 
-  private createDistribution(bucket: s3.Bucket, gateway: apigateway.HttpApi) {
+  private createDistribution(bucket: s3.Bucket, gateway: apigateway.HttpApi, authOrigins: string[]) {
     const securityHeaders = new cloudfront.ResponseHeadersPolicy(this, 'FrontendHeaders', {
       securityHeadersBehavior: {
         contentTypeOptions: { override: true },
@@ -144,7 +193,7 @@ export class FrostTurnStack extends Stack {
         referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.NO_REFERRER, override: true },
         strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
         contentSecurityPolicy: {
-          contentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+          contentSecurityPolicy: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${authOrigins.join(' ')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
           override: true,
         },
       },

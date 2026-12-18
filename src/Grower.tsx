@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, CircleAlert, CircleCheck, Droplets, MapPin, RefreshCw, ZapOff } from 'lucide-react';
 import { ApiError, api } from './client';
-import { clockText, type GrowerView } from './domain/model';
+import { clockText, dateText, SAMPLE_DATE, type GrowerView } from './domain/model';
 
 const translations = {
   en: {
@@ -57,12 +57,13 @@ export function Grower({ shareToken }: { shareToken: string }) {
     <header className="grower-top"><a className="brand" href="/" aria-label="FrostTurn"><span className="brand-mark"><Droplets size={19} /></span>FrostTurn</a><div className="language" aria-label="Language"><button type="button" aria-pressed={language === 'en'} onClick={() => setLanguage('en')}>English</button><button type="button" lang="hi" aria-pressed={language === 'hi'} onClick={() => setLanguage('hi')}>हिन्दी</button></div></header>
     <div className="grower-content">
       <h1>{t.title}</h1>
-      <p className="grower-location"><MapPin size={17} />{t.location}</p>
+      <p className="grower-location"><MapPin size={17} />{view?.location ? `${view.pump}, ${view.location}` : t.location}</p>
       {isLoading && !view && <p role="status">{t.loading}</p>}
       {error && <p role="alert" className="error-banner">{t.unavailable}</p>}
       {view && <section className={`grower-ticket ${view.booking ? '' : 'grower-ticket-wait'}`} aria-live="polite">
         <div className="grower-status"><Icon size={21} />{view.completed ? t.done : view.booking ? t.ready : t.wait}</div>
         <h2>{view.plot.name}</h2>
+        <p className="grower-date">{dateText(view.date ?? SAMPLE_DATE, language === 'hi' ? 'hi-IN' : 'en-IN')}</p>
         {view.booking && <p className="grower-time"><bdi>{clockText(view.booking.start)}–{clockText(view.booking.end)}</bdi><small>{t.timeZone}</small></p>}
         <p>{view.completed ? t.doneHelp : view.booking ? t.readyHelp : t.waitHelp}</p>
         {view.outages.length > 0 && <section className="grower-outages" aria-labelledby="grower-outage-title">
@@ -73,7 +74,7 @@ export function Grower({ shareToken }: { shareToken: string }) {
         <dl><div><dt>{t.crop}</dt><dd>{language === 'hi' ? hindiCrops[view.plot.crop] ?? view.plot.crop : view.plot.crop}</dd></div><div><dt>{t.deadline}</dt><dd>{clockText(view.plot.deadline)}</dd></div><div><dt>{t.minutes}</dt><dd>{view.plot.minutes} {language === 'hi' ? 'मिनट' : 'min'}</dd></div></dl>
       </section>}
       <button className="button secondary" disabled={isLoading} onClick={() => void refresh()}><RefreshCw size={17} />{error ? t.retry : t.refresh}</button>
-      <p className="grower-note">{t.sample}</p>
+      {!view?.pump && <p className="grower-note">{t.sample}</p>}
     </div>
   </main>;
 }

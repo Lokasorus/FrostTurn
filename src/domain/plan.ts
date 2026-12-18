@@ -1,4 +1,4 @@
-import { REQUEST_LIMIT, clockText, type Command, type Plan, type PlanView } from './model.ts';
+import { DEFAULT_SETTINGS, REQUEST_LIMIT, SAMPLE_DATE, clockText, type Command, type Plan, type PlanSettings, type PlanView } from './model.ts';
 import { commandSchema } from './validation.ts';
 import { buildSchedules, overlaps } from './schedule.ts';
 
@@ -15,10 +15,15 @@ const seeds = [
 
 export function samplePlan(): Plan {
   return {
+    date: SAMPLE_DATE,
     version: 1,
     plots: seeds.map(([name, crop, minutes, deadline], index) => ({ id: `plot-${index + 1}`, name, crop, minutes, deadline })),
     outages: [], completed: [], activity: [],
   };
+}
+
+export function emptyPlan(date: string, settings: PlanSettings): Plan {
+  return { date, settings, version: 1, plots: [], outages: [], completed: [], activity: [] };
 }
 
 export function viewPlan(plan: Plan): PlanView {
@@ -30,9 +35,11 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
   if (!parsed.success) throw new PlanError(parsed.error.issues[0]?.message ?? 'Invalid plan update.');
   const command = parsed.data;
   const next = { ...plan, version: plan.version + 1 };
+  const { start, end } = plan.settings ?? DEFAULT_SETTINGS;
   let message: string;
   switch (command.type) {
     case 'outage':
+      if (command.outage.start < start || command.outage.end > end) throw new PlanError('Enter an outage within this plan’s pumping hours.');
       if (plan.outages.length >= 10) throw new PlanError('This plan already has 10 outages.');
       if (plan.completed.some((slot) => overlaps(slot, command.outage))) throw new PlanError('An outage cannot cover a completed turn.');
       if (plan.outages.some((slot) => overlaps(slot, command.outage))) throw new PlanError('This overlaps an outage already recorded.');
@@ -46,10 +53,32 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
       break;
     }
     case 'add':
+      if (command.plot.deadline <= start || command.plot.deadline > end) throw new PlanError('Enter a deadline within this plan’s pumping hours.');
       if (plan.plots.length >= REQUEST_LIMIT) throw new PlanError(`This pump can hold ${REQUEST_LIMIT} requests per plan.`);
       next.plots = [...plan.plots, { ...command.plot, id }];
       message = `Request added for ${command.plot.name}`;
       break;
+    case 'edit': {
+      if (command.plot.deadline <= start || command.plot.deadline > end) throw new PlanError('Enter a deadline within this plan’s pumping hours.');
+      const plot = plan.plots.find((entry) => entry.id === command.id);
+      if (!plot) throw new PlanError('That request has already been removed.');
+      if (plan.completed.some((booking) => booking.plotId === plot.id)) throw new PlanError('A completed turn cannot be edited.');
+      next.plots = plan.plots.map((entry) => entry.id === plot.id ? { ...command.plot, id: plot.id } : entry);
+      message = `Request updated for ${command.plot.name}`;
+      break;
+    }
+    case 'settings': {
+      const hours = command.settings;
+      if (plan.plots.some((plot) => plot.deadline <= hours.start || plot.deadline > hours.end)) {
+        throw new PlanError('The new hours exclude an existing deadline. Update the request first.');
+      }
+      if ([...plan.completed, ...plan.outages].some((slot) => slot.start < hours.start || slot.end > hours.end)) {
+        throw new PlanError('The new hours exclude a completed turn or a recorded outage.');
+      }
+      next.settings = hours;
+      message = 'Pump details and operating hours updated';
+      break;
+    }
     case 'remove': {
       const plot = plan.plots.find((entry) => entry.id === command.id);
       if (!plot) throw new PlanError('That request has already been removed.');

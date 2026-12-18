@@ -53,7 +53,8 @@ When AWS account verification blocks new CloudFront distributions, add `-c deliv
 | Amazon S3 | Stores the static build in a private bucket. The delivery mode grants access to CloudFront or the application’s Lambda function. |
 | Amazon API Gateway | Defines the five API paths and applies route-level throttles. In gateway delivery mode, also provides the HTTPS origin for the website. |
 | AWS Lambda | Validates, schedules, and serves requests. Stateless between invocations. |
-| Amazon DynamoDB | Stores versioned plans and grower links. Uses conditional writes and automatic expiry. |
+| Amazon Cognito | Provides managed operator sign-in and verified email registration. API Gateway validates access tokens on operator routes. |
+| Amazon DynamoDB | Stores versioned plans, looks up upcoming dates through an index, and expires grower links and sample sessions automatically. |
 | Amazon CloudWatch and Logs | Record request status and function failures. Logs expire after one week. |
 | AWS X-Ray | Collects sampled Lambda traces. |
 | AWS CloudFormation | Recreates the stack from the AWS CDK source. |
@@ -65,7 +66,7 @@ See [AWS account and Free Tier plan details](https://docs.aws.amazon.com/awsacco
 
 Each plan stores its plot requests, outages, completed slots, latest algorithm results, and up to 20 recent activity entries. Reading a schedule uses the stored results. Each change validates input, recalculates the schedule, and conditionally publishes exactly one new version. A stale writer receives HTTP 409 and the browser reloads the current schedule. There are no application-level locks or table scans.
 
-The API hashes 32-byte random operator and grower tokens before using them as partition keys. A grower token can read one plot without accessing the operator workspace. Tokens travel in the Authorization header. Share URLs put the token in the browser fragment, outside the HTTP request URL. Records expire after seven days and reads enforce expiration immediately. This is a demo session model. A real deployment needs named operators, planned authentication and recovery, and approval to store any grower information.
+Authenticated plans use the verified Cognito subject and schedule date. Their records have no demo expiry. An index keyed by the operator's hashed subject lists upcoming dates without scanning the table. Separate sample sessions expire after seven days. Grower links use a random token hashed in storage. A link reads one plot and its pump outage information, with no operator access. Share URLs put the token in the browser fragment and send it to the API in the Authorization header. A production-workspace grower link expires seven days after the later of its creation or the schedule date.
 
 The scheduler uses a subset table. For each subset of pending requests, it remembers the earliest time that the pump can finish those requests. A later finish for the same set cannot make more future turns feasible. It chooses the largest feasible set, breaking ties in favor of older requests. Slots use 15-minute granularity. One plan holds at most 14 requests and 10 recorded outages. Completed turns and outage windows block scheduling capacity. The booking-order baseline processes requests in entry order with the same windows and deadlines.
 

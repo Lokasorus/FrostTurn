@@ -4,7 +4,7 @@ import { createApi } from './server/api.ts';
 import { MemoryRepository } from './server/repository.ts';
 
 function localApi(): Plugin {
-  const api = createApi(new MemoryRepository());
+  const api = createApi(new MemoryRepository(), { mode: 'local' });
   return {
     name: 'frostturn-local-api',
     configureServer(server) { server.middlewares.use(handle); },
@@ -27,7 +27,8 @@ function localApi(): Plugin {
       }
       const headers = new Headers();
       if (incoming.headers.authorization) headers.set('authorization', incoming.headers.authorization);
-      const response = await api(new Request(`http://localhost${incoming.url}`, { method: incoming.method, headers, body: size ? Buffer.concat(chunks).toString('utf8') : undefined }));
+      const operatorId = incoming.url?.startsWith('/api/operator/') && incoming.headers.authorization === 'Bearer local-operator' ? 'local-operator' : undefined;
+      const response = await api(new Request(`http://localhost${incoming.url}`, { method: incoming.method, headers, body: size ? Buffer.concat(chunks).toString('utf8') : undefined }), operatorId);
       outgoing.writeHead(response.status, Object.fromEntries(response.headers));
       outgoing.end(await response.text());
     })().catch(() => outgoing.writeHead(500).end());

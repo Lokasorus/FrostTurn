@@ -55,6 +55,17 @@ p { line-height: 1.55; }
 
 .workspace { min-width: 0; }
 .topbar { height: 62px; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; background: #fafcf9; border-bottom: 1px solid var(--border); }
+.workspace-controls { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.workspace-controls .button { min-height: 36px; }
+.date-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 13px; margin-bottom: 16px; }
+.date-toolbar label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; font-weight: 800; color: var(--green); }
+.date-toolbar input { min-height: 42px; border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; color: var(--text); background: white; }
+.schedule-dates { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: -5px 0 16px; }
+.schedule-dates > span { font-size: 12px; color: var(--muted); font-weight: 800; margin-right: 4px; }
+.schedule-dates .button[aria-current] { background: var(--mint); border-color: var(--green); }
+.no-schedule { padding: 24px; color: var(--green); }
+.no-schedule h2 { margin: 8px 0 4px; color: var(--text); }
+.no-schedule p { margin-bottom: 16px; color: var(--muted); }
 .location, .demo-marker { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 750; }
 .location { color: #43584b; }
 .demo-marker { border: 1px solid #d6e4d7; background: #edf5ea; color: #31513e; border-radius: 5px; padding: 5px 9px; }
@@ -237,6 +248,7 @@ input::placeholder { color: #65766c; }
 .grower-ticket-wait .grower-status { color: var(--rust); }
 .grower-ticket h2 { margin: 13px 0 8px; font-size: 23px; overflow-wrap: anywhere; }
 .grower-ticket p { font-size: 14px; color: var(--muted); }
+.grower-ticket .grower-date { margin-bottom: 9px; font-weight: 750; }
 .grower-ticket p.grower-time { font-variant-numeric: tabular-nums; font-size: clamp(31px, 8vw, 47px); font-weight: 800; letter-spacing: -.04em; color: var(--deep); line-height: 1.1; margin-bottom: 13px; }
 .grower-time small { display: block; letter-spacing: 0; margin-top: 4px; font-size: 12px; font-weight: 600; }
 .grower-ticket dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; border-top: 1px solid var(--border); margin: 15px 0 0; padding-top: 12px; }
@@ -281,7 +293,9 @@ input::placeholder { color: #65766c; }
   .sidebar nav button { min-width: 44px; min-height: 44px; gap: 4px; font-size: 10px; padding-inline: 4px; }
   .sidebar nav button svg { width: 15px; height: 15px; }
   .sidebar nav button span { position: static; width: auto; height: auto; overflow: visible; }
-  .topbar { display: none; }
+  .topbar { height: auto; min-height: 46px; padding: 5px 12px; }
+  .workspace-controls { margin-left: auto; }
+  .workspace-controls .button { min-height: 44px; }
   .content { padding: 17px 12px 12px; }
   .page-heading { flex-direction: column; align-items: flex-start; gap: 11px; margin-bottom: 15px; }
   .page-heading p { font-size: 11px; }

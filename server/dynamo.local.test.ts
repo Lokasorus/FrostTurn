@@ -4,6 +4,7 @@ import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApi } from './api';
 import { DynamoRepository } from './dynamo';
+import { OPERATOR_DATE_INDEX } from './repository';
 
 const endpoint = process.env.FROSTTURN_DYNAMODB_LOCAL;
 
@@ -21,8 +22,17 @@ describe.runIf(Boolean(endpoint))('AWS DynamoDB Local integration', () => {
     client = new DynamoDBClient({ region: 'ap-south-1', endpoint, credentials: { accessKeyId: 'local', secretAccessKey: 'local' } });
     await client.send(new CreateTableCommand({
       TableName: table, BillingMode: 'PAY_PER_REQUEST',
-      AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }],
+      AttributeDefinitions: [
+        { AttributeName: 'pk', AttributeType: 'S' },
+        { AttributeName: 'operator', AttributeType: 'S' },
+        { AttributeName: 'scheduledDate', AttributeType: 'S' },
+      ],
       KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
+      GlobalSecondaryIndexes: [{
+        IndexName: OPERATOR_DATE_INDEX,
+        KeySchema: [{ AttributeName: 'operator', KeyType: 'HASH' }, { AttributeName: 'scheduledDate', KeyType: 'RANGE' }],
+        Projection: { ProjectionType: 'KEYS_ONLY' },
+      }],
     }));
     tableCreated = true;
     api = createApi(new DynamoRepository(table, DynamoDBDocumentClient.from(client)));
@@ -49,4 +59,17 @@ describe.runIf(Boolean(endpoint))('AWS DynamoDB Local integration', () => {
     const grower = await request('grower', 'GET', (await share.json()).token);
     expect(await grower.json()).toMatchObject({ plot: { name: 'Station Edge' } });
   }, 15_000);
+
+  it('stores operator dates without demo expiry and retrieves them through the index', async () => {
+    const day = '2099-12-21';
+    const planUrl = `http://localhost/api/operator/plan?date=${day}`;
+    const created = await api(new Request(planUrl, {
+      method: 'PUT', body: JSON.stringify({ pump: 'East well', location: 'Bharatpur', start: 600, end: 900 }),
+    }), 'operator-test');
+    expect(created.status).toBe(201);
+    const active = await api(new Request(planUrl), 'operator-test');
+    expect(await active.json()).toMatchObject({ plan: { date: day, settings: { start: 600, end: 900 } } });
+    const list = await api(new Request('http://localhost/api/operator/dates'), 'operator-test');
+    expect(await list.json()).toEqual({ dates: [day] });
+  });
 });

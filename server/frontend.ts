@@ -2,13 +2,6 @@ import type { APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 
 type ReadAsset = (key: string) => Promise<Uint8Array | null>;
 
-const securityHeaders = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
-  'Referrer-Policy': 'no-referrer',
-  'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'DENY',
-};
-
 function assetInfo(path: string) {
   if (path === '/' || path === '/index.html') return { key: 'index.html', contentType: 'text/html; charset=utf-8', maxAge: 0 };
   if (path === '/mustard-field.webp') return { key: path.slice(1), contentType: 'image/webp', maxAge: 3600 };
@@ -19,7 +12,11 @@ function assetInfo(path: string) {
   return null;
 }
 
-export async function serveFrontend(path: string, method: string, readAsset: ReadAsset): Promise<APIGatewayProxyStructuredResultV2> {
+export async function serveFrontend(path: string, method: string, readAsset: ReadAsset, authOrigins: string[] = []): Promise<APIGatewayProxyStructuredResultV2> {
+  const securityHeaders = {
+    'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${authOrigins.join(' ')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
+    'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
+  };
   const missing = { statusCode: 404, headers: { ...securityHeaders, 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' }, body: 'Page not found.' };
   if (method !== 'GET' && method !== 'HEAD') return { ...missing, statusCode: 405, body: 'Method not allowed.', headers: { ...missing.headers, Allow: 'GET, HEAD' } };
   const asset = assetInfo(path);

@@ -94,6 +94,8 @@ The operator workspace is an everyday scheduling tool. A pine rail anchors the c
 
 The grower page carries the same colors and typography into a single schedule ticket. It gives the grower their status and turn time first, with a Hindi and English selector, an explicit time zone, and a refresh action.
 
+The signed-in workspace puts the schedule date and pump details above the timeline. Upcoming dates provide quick access to saved plans. An empty date starts with a single **Create schedule** action. Grower tickets show the date alongside the plot name so a forwarded link makes sense on its own.
+
 **Key characteristics**
 
 - Visible turn times and plot names.
