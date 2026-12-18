@@ -51,6 +51,8 @@ FrostTurn helps a Bharatpur shared-pump operator allocate one evening of irrigat
 
 ## Next milestones
 
+The participant's completion target is **Dec 20, 2026 at 3:00 PM IST**, ahead of the official submission deadline. Try to deploy and verify on Dec 19 so Dec 20 can focus on the recording, writeup, and final checks.
+
 - [ ] Verify that an authorized AWS session exists and that it belongs to the account holding the credits. Confirm account plan and available credits. Follow `docs/aws.md` to bootstrap, review, and deploy.
 - [ ] Open the resulting CloudFront URL and check `/api/health`. Point the browser smoke test at the live site and repeat the 75-minute outage, plan comparison, and Hindi grower view. Check the CloudWatch logs and capture live performance evidence within the configured rate limits.
 - [ ] On a phone, review the bilingual grower flow and apply any genuine operator or grower feedback supplied by the participant. Keep the sample results distinct from farm outcomes.

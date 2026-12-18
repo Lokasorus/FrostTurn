@@ -15,4 +15,4 @@ To include the DynamoDB integration test, [run DynamoDB Local](https://docs.aws.
 
 ## Remaining challenge checkpoints
 
-On Dec 19, verify the operator and grower workflows and resolve any defects on a real phone. On Dec 20, verify the AWS stack, record the demo using the live AWS services, and prepare the public repository and submission. Use the actual commit dates in Git and make a commit only when something changed.
+The participant wants the project ready by **3:00 PM IST on Dec 20**. On Dec 19, aim to deploy to the authorized AWS account, verify the operator and grower workflows against the live URL, and resolve any defects on a real phone. On Dec 20, finish the AWS demo recording, writeup, and repository checks. The official event deadline is later on Dec 20. Use actual Git timestamps and commit substantive changes.
