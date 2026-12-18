@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.woff2 binary
+public/fonts/OFL-*.txt whitespace=-blank-at-eol

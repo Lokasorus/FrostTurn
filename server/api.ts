@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { commandSchema } from '../src/domain/model';
-import { applyCommand, PlanError, samplePlan, viewPlan } from '../src/domain/plan';
-import type { Repository } from './repository';
+import { commandSchema } from '../src/domain/validation.ts';
+import { applyCommand, PlanError, samplePlan, viewPlan } from '../src/domain/plan.ts';
+import type { Repository } from './repository.ts';
 
 const requestSchema = z.object({ version: z.number().int().positive(), command: commandSchema });
 const shareSchema = z.object({ plotId: z.string().min(1).max(36) });

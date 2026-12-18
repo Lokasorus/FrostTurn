@@ -1,4 +1,4 @@
-import { SLOT_MINUTES, WINDOW_END, WINDOW_START, type Booking, type Plan, type Plot, type Schedule, type Slot } from './model';
+import { SLOT_MINUTES, WINDOW_END, WINDOW_START, type Booking, type Plan, type Plot, type Schedule, type Slot } from './model.ts';
 
 export function overlaps(first: Slot, second: Slot) {
   return first.start < second.end && second.start < first.end;
@@ -73,7 +73,9 @@ export function buildSchedules(plan: Plan) {
       const booking = place(pending[index], ends[mask]);
       if (!booking) continue;
       const next = mask | bit;
-      if (ends[next] === -1 || booking.end < ends[next]) {
+      const previousLast = pending[last[next]];
+      const putsUrgentWorkEarlier = booking.end === ends[next] && pending[index].deadline > previousLast?.deadline;
+      if (ends[next] === -1 || booking.end < ends[next] || putsUrgentWorkEarlier) {
         ends[next] = booking.end;
         totals[next] = totals[mask] + 1;
         last[next] = index;

@@ -1,5 +1,6 @@
-import { REQUEST_LIMIT, clockText, commandSchema, type Command, type GrowerView, type Plan, type PlanView } from './model';
-import { buildSchedules, overlaps } from './schedule';
+import { REQUEST_LIMIT, clockText, type Command, type Plan, type PlanView } from './model.ts';
+import { commandSchema } from './validation.ts';
+import { buildSchedules, overlaps } from './schedule.ts';
 
 export class PlanError extends Error {}
 
@@ -22,18 +23,6 @@ export function samplePlan(): Plan {
 
 export function viewPlan(plan: Plan): PlanView {
   return { ...plan, ...buildSchedules(plan) };
-}
-
-export function growerView(plan: Plan, id: string): GrowerView | null {
-  const plot = plan.plots.find((entry) => entry.id === id);
-  if (!plot) return null;
-  const booking = buildSchedules(plan).optimized.bookings.find((entry) => entry.plotId === id);
-  return {
-    plot,
-    booking: booking ? { start: booking.start, end: booking.end } : null,
-    completed: plan.completed.some((entry) => entry.plotId === id),
-    updatedAt: plan.activity[0]?.at ?? null,
-  };
 }
 
 export function applyCommand(plan: Plan, input: Command, id: string, at: string): Plan {
