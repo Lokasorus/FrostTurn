@@ -1,12 +1,12 @@
 import { ArrowUpRight, ChevronRight, ShieldCheck, TriangleAlert } from 'lucide-react';
-import { DEFAULT_SETTINGS, SLOT_MINUTES, clockText, type PlanView, type Plot, type Slot } from './domain/model';
+import { DEFAULT_SETTINGS, clockText, type PlanView, type Plot, type Slot } from './domain/model';
 
 export type Strategy = 'optimized' | 'baseline';
 export function Timeline({ plan, strategy, setStrategy, select }: { plan: PlanView; strategy: Strategy; setStrategy: (value: Strategy) => void; select: (plot: Plot) => void }) {
   const window = plan.settings ?? DEFAULT_SETTINGS;
   const duration = window.end - window.start;
-  const ticks = Math.min(6, duration / SLOT_MINUTES);
-  const times = Array.from({ length: ticks + 1 }, (_, index) => window.start + Math.round(index * duration / (ticks * SLOT_MINUTES)) * SLOT_MINUTES);
+  const step = [15, 30, 60, 90, 120, 180, 240].find((interval) => duration <= interval * 6) ?? 240;
+  const times = Array.from({ length: Math.floor(duration / step) + 1 }, (_, index) => window.start + index * step);
   const position = (minute: number) => `${(minute - window.start) / duration * 100}%`;
   const segment = (slot: Slot) => ({ left: position(slot.start), width: `${(slot.end - slot.start) / duration * 100}%` });
   const results = plan[strategy];
@@ -28,7 +28,7 @@ export function Timeline({ plan, strategy, setStrategy, select }: { plan: PlanVi
         const booking = bookings.get(plot.id);
         const completed = plan.completed.some((slot) => slot.plotId === plot.id);
         return <tr key={plot.id}>
-          <th scope="row"><button className="plot-button" onClick={() => select(plot)}><span>{plot.name}</span><small>{plot.crop} <span aria-hidden="true">·</span> {plot.minutes} min</small></button></th>
+          <th scope="row"><button className="plot-button" title="Plot details and grower link" onClick={() => select(plot)}><span>{plot.name}</span><small>{plot.crop} <span aria-hidden="true">·</span> {plot.minutes} min</small><ChevronRight size={16} className="plot-chevron" aria-hidden="true" /></button></th>
           <td className="axis-column"><div className="timeline-track" aria-hidden="true">
             {times.map((time) => <i className="hour-line" key={time} style={{ left: position(time) }} />)}
             {plan.outages.map((outage) => <i className="cut-band" key={outage.id} style={segment(outage)} />)}

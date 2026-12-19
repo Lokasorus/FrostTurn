@@ -115,7 +115,7 @@ function SignedIn({ session, token }: { session: OperatorSession; token: string 
   if (!pump) return <p className="error-banner" role="alert">The pump list is unavailable. Refresh your workspace.</p>;
   return <>
     {error && <p className="error-banner" role="alert">{error}</p>}
-    <App key={`${pump.id}/${date}`} token={token} profile={profile} account={() => setAccount(true)} date={date} setDate={selectDate}
+    <App key={`${pump.id}/${date}`} token={token} profile={profile} account={() => setAccount(true)} signOut={() => void session.signOut().catch(() => setError('Could not sign out. Try again.'))} date={date} setDate={selectDate}
       pump={pump} pumps={pumps} changePump={selectPump} managePumps={() => setManagingPumps(true)} />
     {account && <Account token={token} profile={profile} setProfile={setProfile} close={() => setAccount(false)} session={session} />}
     {managingPumps && <PumpManager token={token} selected={pump} pumps={pumps} close={() => setManagingPumps(false)}

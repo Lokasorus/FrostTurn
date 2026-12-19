@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Plus } from 'lucide-react';
+import { download } from './downloads';
 import { operatorApi } from './client';
 import { PanelDialog, SettingsForm } from './Dialogs';
 import { clockText, type PlanSettings } from './domain/model';
@@ -149,12 +150,13 @@ export function Directory({ token, select }: { token: string; select?: (plot: Di
       {!busy && !rows.length && <p>No plots found.</p>}
       <ul className="starter-plots">{rows.filter((plot) => !select || !plot.archived).map((plot) => <li key={plot.id}>
         <span><strong>{plot.name}</strong><small>{plot.crop} · {plot.minutes} min{plot.archived ? ' · Archived' : ''}</small></span>
-        <button className="button secondary" onClick={() => select ? select(plot) : setEditor(plot)}>{select ? `Use ${plot.name}` : `Edit ${plot.name}`}</button>
+        <button className="button secondary" aria-label={select ? `Use ${plot.name}` : `Edit ${plot.name}`} onClick={() => select ? select(plot) : setEditor(plot)}>{select ? 'Use' : 'Edit'}</button>
       </li>)}</ul>
       {cursor && <button className="button secondary" disabled={busy} onClick={() => void load(currentQuery, cursor)}>More plots</button>}
       {!select && <>
         <button className="button primary" disabled={busy} onClick={() => setEditor('new')}><Plus size={17} />Add directory plot</button>
-        <label className="csv-picker"><span>Preview directory CSV</span><input type="file" aria-label="Preview directory CSV" accept=".csv,text/csv" disabled={busy} onChange={async (event) => {
+        <div className="detail-actions"><button className="button secondary" onClick={() => download('plot-directory.csv', '\uFEFFplot,grower,crop,phone,language,minutes,notes\r\n', 'text/csv')}>Download CSV template</button>
+        <label className="button secondary csv-upload"><span>Upload CSV to preview</span><input type="file" aria-label="Upload CSV to preview" accept=".csv,text/csv" disabled={busy} onChange={async (event) => {
           const input = event.currentTarget;
           const file = input.files?.[0];
           setError('');
@@ -171,7 +173,7 @@ export function Directory({ token, select }: { token: string; select?: (plot: Di
             setPreview(candidates);
           } catch (failure) { setError((failure as Error).message); }
           finally { input.value = ''; setBusy(false); }
-        }} /></label>
+        }} /></label></div>
         <p className="step-label">CSV columns in order: plot, grower, crop, phone, language, minutes, notes.</p>
         {preview.length > 0 && <><ul className="starter-plots">{preview.map((plot) => <li key={plot.name}><strong>{plot.name}</strong><span>{plot.crop} · {plot.minutes} min</span></li>)}</ul><button className="button primary" disabled={busy} onClick={() => void importPlots()}>Import {preview.length} plots</button></>}
       </>}

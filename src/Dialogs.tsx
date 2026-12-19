@@ -1,11 +1,20 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Pencil, Trash2, X, ZapOff } from 'lucide-react';
 import { DEFAULT_SETTINGS, SLOT_MINUTES, clockText, type Command, type Outage, type PlanSettings, type PlanView, type Plot, type Slot } from './domain/model';
 import type { DirectoryPlot } from './domain/workspace';
 import { ShareTools, type LinkAction, type LinkInfo } from './ShareTools';
 
+const DialogFooter = createContext<HTMLElement | null>(null);
+export function DialogActions({ children }: { children: ReactNode }) {
+  const footer = useContext(DialogFooter);
+  return footer ? createPortal(children, footer) : <div className="detail-actions">{children}</div>;
+}
+
 export function PanelDialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const headingId = useId();
   useLayoutEffect(() => {
     const trigger = document.activeElement;
     const element = dialog.current;
@@ -15,9 +24,10 @@ export function PanelDialog({ title, children, close }: { title: string; childre
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
     };
   }, []);
-  return <dialog ref={dialog} className="dialog" aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); close(); }}>
-    <header><h2 id="dialog-title">{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={close}><X size={22} /></button></header>
-    {children}
+  return <dialog ref={dialog} className="dialog" aria-labelledby={headingId} onCancel={(event) => { event.preventDefault(); close(); }}>
+    <header><h2 id={headingId}>{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={close}><X size={22} /></button></header>
+    <div className="dialog-body"><DialogFooter.Provider value={footer}>{children}</DialogFooter.Provider></div>
+    <footer className="dialog-actions" ref={setFooter} />
   </dialog>;
 }
 
@@ -61,6 +71,7 @@ export function OutageForm({ plan, busy, submit }: { plan: PlanView; busy: boole
 
 export function RequestForm({ plan, edited, directory, browse, busy, submit }: { plan: PlanView; edited?: Plot; directory?: DirectoryPlot; browse?: () => void; busy: boolean; submit: (command: Command) => void }) {
   const window = plan.settings ?? DEFAULT_SETTINGS;
+  const formId = useId();
   function addRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -68,19 +79,20 @@ export function RequestForm({ plan, edited, directory, browse, busy, submit }: {
     const plot = { name: String(fields.get('name')), crop: String(fields.get('crop')), minutes: Number(fields.get('minutes')), deadline: Number(fields.get('deadline')), ...(directoryId ? { directoryId } : {}) };
     submit(edited ? { type: 'edit', id: edited.id, plot } : { type: 'add', plot });
   }
-  return <form className="dialog-form" onSubmit={addRequest}>
+  return <form id={formId} className="dialog-form" onSubmit={addRequest}>
     <p>Enter a plot name and the latest time it needs the pump. Use the deadline supplied by the grower or local adviser.</p>
     {browse && <button type="button" className="button secondary" onClick={browse}>Choose from directory</button>}
     <label>Plot name<input name="name" defaultValue={edited?.name ?? directory?.name} placeholder="Example: Canal Bend" required minLength={2} maxLength={42} /></label>
     <label>Crop<input name="crop" defaultValue={edited?.crop ?? directory?.crop} placeholder="Example: Mustard" required minLength={2} maxLength={30} /></label>
     <div className="field-pair"><label>Pump time<select name="minutes" defaultValue={edited?.minutes ?? directory?.minutes ?? 30}>{[15, 30, 45, 60, 75, 90, 105, 120].map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes</option>)}</select></label><TimeField name="deadline" label="Finish by" defaultValue={edited?.deadline ?? window.end} range={{ start: window.start + SLOT_MINUTES, end: window.end }} /></div>
-    <button className="button primary" disabled={busy}>{busy ? 'Saving…' : edited ? 'Save request' : 'Add request'}</button>
+    <DialogActions><button form={formId} className="button primary" disabled={busy}>{busy ? 'Saving…' : edited ? 'Save request' : 'Add request'}</button></DialogActions>
   </form>;
 }
 
 export function SettingsForm({ settings, initialLocation, action, busy, submit }: { settings?: PlanSettings; initialLocation?: string; action?: string; busy: boolean; submit: (details: PlanSettings) => void }) {
   const hours = settings ?? DEFAULT_SETTINGS;
   const range = { start: 0, end: 24 * 60 };
+  const formId = useId();
   const [error, setError] = useState('');
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,12 +103,12 @@ export function SettingsForm({ settings, initialLocation, action, busy, submit }
     setError('');
     submit({ pump: String(fields.get('pump')), location: String(fields.get('location')), start, end });
   }
-  return <form className="dialog-form" onSubmit={save}>
+  return <form id={formId} className="dialog-form" onSubmit={save}>
     <label>Pump name<input name="pump" required minLength={2} maxLength={50} defaultValue={settings?.pump} placeholder="Example: Community pump 01" /></label>
     <label>Village or area<input name="location" required minLength={2} maxLength={60} defaultValue={settings?.location ?? initialLocation} placeholder="Example: Bharatpur, Rajasthan" /></label>
     <div className="field-pair"><TimeField name="start" label="Pump opens" defaultValue={hours.start} range={range} /><TimeField name="end" label="Pump closes" defaultValue={hours.end} range={range} /></div>
     {error && <p className="error-banner" role="alert">{error}</p>}
-    <button className="button primary" disabled={busy}>{busy ? 'Saving…' : action ?? (settings ? 'Save pump details' : 'Create schedule')}</button>
+    <DialogActions><button form={formId} className="button primary" disabled={busy}>{busy ? 'Saving…' : action ?? (settings ? 'Save pump details' : 'Create schedule')}</button></DialogActions>
   </form>;
 }
 

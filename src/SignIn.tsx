@@ -29,7 +29,7 @@ export function SignIn({ session }: { session: OperatorSession }) {
         </div>
         {session.error && <p className="error-banner" role="alert">{session.error}</p>}
       </section>
-      <div className="sign-in-visual"><div className="sign-in-field" aria-hidden="true" /><CompareSample /></div>
+      <div className="sign-in-visual"><div className="sign-in-field"><a className="photo-credit" href="https://commons.wikimedia.org/wiki/File:Blooming_mustard_(Brassica_juncea,_Sarso)_field_along_a_village_path_in_winter_morning_mist,_India.jpg" target="_blank" rel="noreferrer">Mustard field photo by Gkm563 · CC0</a></div><CompareSample /></div>
     </div>
     {entry && <AuthForm initialStep={entry} session={session} onClose={() => setEntry(null)} />}
   </main>;

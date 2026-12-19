@@ -3,6 +3,7 @@ import { ZapOff } from 'lucide-react';
 import { DEFAULT_SETTINGS, clockText, type Command, type PlanView } from './domain/model';
 import { growerReason, type Language } from './domain/grower-text';
 import { simulateOutage } from './domain/simulate';
+import { DialogActions } from './Dialogs';
 
 const labels = {
   en: { kept: 'Kept', shifted: 'Shifted', dropped: 'Dropped', recovered: 'Recovered' },
@@ -56,8 +57,8 @@ export function WhatIf({ plan, busy, submit }: { plan: PlanView; busy: boolean; 
         </ul>
       </section>;
     })()}
-    <button className="button primary" disabled={busy || !result.comparison} onClick={() => submit({ type: 'publish-outage', outage })}>
+    <DialogActions><button className="button primary" disabled={busy || !result.comparison} onClick={() => submit({ type: 'publish-outage', outage })}>
       <ZapOff size={17} />{busy ? 'Publishing…' : 'Apply and publish outage'}
-    </button>
+    </button></DialogActions>
   </div>;
 }

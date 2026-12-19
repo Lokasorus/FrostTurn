@@ -69,7 +69,7 @@ try {
   await dialog.getByRole('button', { name: 'Edit request' }).click();
   await dialog.getByLabel('Crop', { exact: true }).fill('Chickpea');
   await dialog.getByRole('button', { name: 'Save request' }).click();
-  await page.getByRole('button', { name: 'Publish changes' }).click();
+  await page.getByRole('button', { name: 'Publish schedule' }).click();
   await page.getByRole('button', { name: new RegExp(`${plotName}.*Chickpea`) }).click();
   await dialog.getByRole('button', { name: 'Create grower link' }).click();
   const link = await dialog.getByRole('textbox', { name: 'Grower link' }).inputValue();
@@ -148,13 +148,13 @@ try {
   await dialog.getByRole('button', { name: 'Create schedule', exact: true }).click();
   await page.getByRole('heading', { name: second }).waitFor();
   await page.getByRole('button', { name: 'Plot directory' }).click();
-  await dialog.getByRole('button', { name: 'Add directory plot' }).click();
+  await page.getByRole('button', { name: 'Add directory plot' }).click();
   const directoryName = `Directory Plot ${Date.now().toString().slice(-5)}`;
-  await dialog.getByLabel('Plot label').fill(directoryName);
-  await dialog.getByLabel('Crop', { exact: true }).fill('Peas');
-  await dialog.getByRole('button', { name: 'Save plot' }).click();
-  await dialog.getByText('Plot saved.').waitFor();
-  await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await page.getByLabel('Plot label').fill(directoryName);
+  await page.getByLabel('Crop', { exact: true }).fill('Peas');
+  await page.getByRole('button', { name: 'Save plot' }).click();
+  await page.getByText('Plot saved.').waitFor();
+  await page.getByRole('button', { name: 'Pump plan' }).click();
   await page.getByRole('button', { name: 'Add request', exact: true }).click();
   await dialog.getByRole('button', { name: 'Choose from directory' }).click();
   await dialog.getByRole('button', { name: `Use ${directoryName}` }).click();

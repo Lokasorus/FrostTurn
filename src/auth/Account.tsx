@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { PanelDialog } from '../Dialogs';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { DialogActions, PanelDialog } from '../Dialogs';
 import { operatorApi, type WorkspaceProfile } from '../client';
 import { ProfileFields, readProfile } from '../Onboarding';
 import { authError, PasswordRules, validPassword } from './password';
@@ -9,6 +9,7 @@ export function Account({ token, profile, setProfile, close, session }: {
   token: string; profile: WorkspaceProfile; setProfile: (profile: WorkspaceProfile) => void; close: () => void; session: OperatorSession;
 }) {
   const [mode, setMode] = useState<'profile' | 'password' | 'signout'>('profile');
+  const formId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -53,19 +54,19 @@ export function Account({ token, profile, setProfile, close, session }: {
     {error && <p className="error-banner" role="alert">{error}</p>}
     {mode === 'profile' && <>
       {session.email && <p>{session.email}</p>}
-      <form className="dialog-form" onSubmit={save}><ProfileFields key={profile.version} profile={profile.workspace.profile} /><button className="button primary" disabled={busy}>Save profile</button></form>
+      <form id={formId} className="dialog-form" onSubmit={save}><ProfileFields key={profile.version} profile={profile.workspace.profile} /></form>
       <div className="detail-actions">
         {session.client && <button className="button secondary" disabled={busy} onClick={() => open('password')}>Change password</button>}
-        <button className="button secondary" disabled={busy} onClick={() => void endSession(false)}>Sign out</button>
         {session.client && <button className="button text-button danger" disabled={busy} onClick={() => open('signout')}>Sign out all devices</button>}
       </div>
       {sms && <p className="step-label">{sms}</p>}
+      <DialogActions><button form={formId} className="button primary" disabled={busy}>Save profile</button><button className="button secondary" disabled={busy} onClick={() => void endSession(false)}>Sign out</button></DialogActions>
     </>}
-    {mode === 'password' && <form className="dialog-form" onSubmit={save}>
+    {mode === 'password' && <form id={formId} className="dialog-form" onSubmit={save}>
       <label>Current password<input type="password" name="current" autoComplete="current-password" required /></label>
       <label>New password<input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
       <PasswordRules value={password} />
-      <button className="button primary" disabled={busy || !validPassword(password)}>Update password</button>
+      <DialogActions><button form={formId} className="button primary" disabled={busy || !validPassword(password)}>Update password</button></DialogActions>
     </form>}
     {mode === 'signout' && <div className="dialog-form"><p>Cognito will revoke other sessions. You will need to sign in again on each device.</p><button className="button secondary danger" disabled={busy} onClick={() => void endSession(true)}>Confirm sign-out</button></div>}
     {mode !== 'profile' && <button className="button text-button" disabled={busy} onClick={() => open('profile')}>Back to account settings</button>}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, ArrowDownUp, CalendarDays, CalendarRange, Check, CircleAlert, Clock3, Droplets, ListChecks, MapPin, Plus, Search, Settings2, Sprout, ZapOff } from 'lucide-react';
+import { Activity, ArrowDownUp, BookOpen, CalendarDays, CalendarRange, Check, CircleAlert, Clock3, Droplets, ListChecks, LogOut, MapPin, Plus, Search, Settings2, Sprout, ZapOff } from 'lucide-react';
 import { ApiError, operatorApi, type WorkspaceProfile } from './client';
 import { OutageForm, PanelDialog, PlotDetails, RequestForm, SettingsForm } from './Dialogs';
 import { AuditLog, Directory } from './FieldTools';
@@ -12,15 +12,16 @@ import { StatusRail, Timeline, type Strategy } from './Timeline';
 import { REQUEST_LIMIT, clockText, dateText, todayInIndia, type Command, type PlanSettings, type PlanView, type Plot } from './domain/model';
 import type { DirectoryPlot, Pump } from './domain/workspace';
 
-type Section = 'plan' | 'requests' | 'activity';
+type Section = 'plan' | 'requests' | 'directory' | 'activity';
 type Dialog = { type: 'outage' | 'what-if' | 'request' | 'create' | 'settings' | 'directory' | 'picker' | 'audit' | 'close-plan' | 'print' } | { type: 'plot' | 'edit'; id: string };
 const sections = [
   { id: 'plan', label: 'Pump plan', icon: CalendarRange },
   { id: 'requests', label: 'Plot requests', icon: ListChecks },
+  { id: 'directory', label: 'Plot directory', icon: BookOpen },
   { id: 'activity', label: 'Activity log', icon: Activity },
 ] as const;
 
-function RequestList({ plan, select }: { plan: PlanView; select: (plot: Plot) => void }) {
+function RequestList({ plan, select, edit }: { plan: PlanView; select: (plot: Plot) => void; edit: (plot: Plot) => void }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const waiting = new Set(plan.optimized.waiting);
@@ -28,7 +29,13 @@ function RequestList({ plan, select }: { plan: PlanView; select: (plot: Plot) =>
   const visible = plan.plots.filter((plot) => `${plot.name} ${plot.crop}`.toLowerCase().includes(search.trim().toLowerCase()) && (filter === 'all' || (filter === 'waiting' ? waiting.has(plot.id) : completed.has(plot.id))));
   return <section className="panel request-list"><header className="panel-heading"><div><h2>Plot requests</h2><p>{visible.length} of {plan.plots.length} requests</p></div><ArrowDownUp size={20} /></header>
     <div className="search-toolbar"><label><Search size={17} /><input aria-label="Search plots or crops" placeholder="Search plots or crops" value={search} onChange={(event) => setSearch(event.target.value)} /></label><select aria-label="Filter by status" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">All statuses</option><option value="waiting">Needs backup</option><option value="complete">Complete</option></select></div>
-    <div className="requests-grid">{visible.map((plot) => <button key={plot.id} onClick={() => select(plot)}><Sprout size={18} /><span><strong>{plot.name}</strong><small>{plot.crop}, {plot.minutes} min</small></span><span className="request-deadline">By {clockText(plot.deadline)}</span><span className={waiting.has(plot.id) ? 'waiting-label' : 'request-state'}>{waiting.has(plot.id) ? 'Needs backup' : completed.has(plot.id) ? 'Complete' : 'Scheduled'}</span></button>)}</div>
+    <div className="requests-grid">{visible.map((plot) => <div key={plot.id} className="request-row">
+      <span><strong>{plot.name}</strong><small>{plot.crop}, {plot.minutes} min · By {clockText(plot.deadline)} IST</small></span>
+      <span className={waiting.has(plot.id) ? 'waiting-label' : 'request-state'}>{waiting.has(plot.id) ? 'Needs backup' : completed.has(plot.id) ? 'Complete' : 'Scheduled'}</span>
+      <div className="request-actions">{!completed.has(plot.id) && plan.status !== 'COMPLETED' && <button className="button secondary" aria-label={`Edit ${plot.name}`} onClick={() => edit(plot)}>Edit</button>}
+        <button className="button secondary" aria-label={`Link and QR for ${plot.name}`} onClick={() => select(plot)}>Link / QR</button>
+      </div>
+    </div>)}</div>
     {!visible.length && <p className="empty-table">No matching plots. Try a different search or status.</p>}
   </section>;
 }
@@ -39,8 +46,8 @@ function ActivityLog({ plan }: { plan: PlanView }) {
   </section>;
 }
 
-export function App({ token, profile, account, date, setDate, pump: selectedPump, pumps, changePump, managePumps }: {
-  token: string; profile: WorkspaceProfile; account: () => void; date: string; setDate: (date: string) => void;
+export function App({ token, profile, account, signOut, date, setDate, pump: selectedPump, pumps, changePump, managePumps }: {
+  token: string; profile: WorkspaceProfile; account: () => void; signOut: () => void; date: string; setDate: (date: string) => void;
   pump: Pump; pumps: Pump[]; changePump: (id: string) => void; managePumps: () => void;
 }) {
   const [section, setSection] = useState<Section>('plan');
@@ -166,49 +173,48 @@ export function App({ token, profile, account, date, setDate, pump: selectedPump
     </div><div className="detail-actions"><button className="button secondary" disabled={busy} onClick={() => void reloadConflict(false)}>Reload latest</button>
       {dialog && <button className="button secondary" disabled={busy} onClick={() => void reloadConflict(true)}>Review and reapply</button>}</div>
   </div>;
-  const heading = section === 'plan' ? 'Pump workspace' : section === 'requests' ? 'Plot requests' : 'Activity log';
+  const heading = section === 'plan' ? 'Pump workspace' : section === 'directory' ? 'Grower and plot directory' : section === 'requests' ? 'Plot requests' : 'Activity log';
 
   return <div className="app-shell">
     <a className="skip-link" href="#main">Skip to pump workspace</a>
     <aside className="sidebar">
       <a className="brand" href="/" aria-label="FrostTurn home"><span className="brand-mark"><Droplets size={21} /></span><span>FrostTurn<small>Pump scheduling</small></span></a>
-      <nav aria-label="Workspace sections">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}><Icon size={19} /><span>{label}</span></button>)}
-        <button type="button" onClick={() => open({ type: 'directory' })}><Sprout size={19} /><span>Plot directory</span></button>
-      </nav>
-      <div className="sidebar-footer"><div className="pump-mark"><Sprout size={20} /></div><span><strong>{profile.workspace.profile.shed}</strong><small>{profile.workspace.profile.village}</small></span></div>
+      <nav aria-label="Workspace sections">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" title={label} aria-label={label} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}><Icon size={19} /><span>{label}</span></button>)}</nav>
+      <div className="sidebar-footer"><button className="icon-button" title="Account" aria-label="Account" onClick={account}><Settings2 size={18} /></button><span><strong>{profile.workspace.profile.shed}</strong><small>{profile.workspace.profile.village}</small></span></div>
     </aside>
     <div className="workspace">
       <header className="topbar"><span className="location"><MapPin size={17} />{pump.location}</span><div className="workspace-controls">
         <button className="button secondary" onClick={account}><Settings2 size={16} />Account settings</button>
+        <button className="button text-button" onClick={signOut}><LogOut size={16} />Sign out</button>
       </div></header>
       <main id="main" className="content" tabIndex={-1}>
-        <div className="page-heading"><div><h1>{heading}</h1><p>{dateText(date)}</p></div>{plan && !closed && <div className="page-actions"><button className="button secondary" disabled={plan.plots.length >= REQUEST_LIMIT || busy} onClick={() => { setDirectory(undefined); open({ type: 'request' }); }}><Plus size={19} />Add request</button><button className="button primary" disabled={busy} onClick={() => open({ type: 'what-if' })}><ZapOff size={18} />Preview outage</button></div>}</div>
+        <div className="page-heading"><div><h1>{heading}</h1>{section !== 'directory' && <p>{dateText(date)}</p>}</div>{(section === 'plan' || section === 'requests') && plan && !closed && <div className="page-actions"><button className="button secondary" disabled={plan.plots.length >= REQUEST_LIMIT || busy} onClick={() => { setDirectory(undefined); open({ type: 'request' }); }}><Plus size={19} />Add request</button>{section === 'plan' && <button className="button primary" disabled={busy} onClick={() => open({ type: 'what-if' })}><ZapOff size={18} />Preview outage</button>}</div>}</div>
         <OfflineStatus />
-        <div className="panel date-toolbar">
+        {section !== 'directory' && <div className={`panel date-toolbar ${section !== 'plan' ? 'date-toolbar-compact' : ''}`}>
           <label>Pump<select value={pumpId} disabled={busy} onChange={(event) => changePump(event.target.value)}>{pumps.map((entry) => <option key={entry.id} value={entry.id}>{entry.settings.pump}{entry.archived ? ' (archived)' : ''}</option>)}</select></label>
           <label><CalendarDays size={18} />Schedule date<input type="date" required value={date} disabled={busy} min="0001-01-01" max="9999-12-31" onChange={(event) => { if (event.target.validity.valid) setDate(event.target.value); }} /></label>
-          <button className="button secondary" disabled={busy} onClick={managePumps}>Manage pumps</button>
-          {plan && !closed && <button className="button secondary" disabled={busy} onClick={() => open({ type: 'settings' })}><Settings2 size={17} />Pump details</button>}
-        </div>
-        {upcoming.length > 0 && <nav className="schedule-dates" aria-label="Upcoming schedules">
+          {section === 'plan' && <><button className="button secondary" disabled={busy || !plan || closed} onClick={() => open({ type: 'settings' })}><Settings2 size={17} />Pump details</button>
+            <button className="button secondary" disabled={busy} onClick={managePumps}>Manage pumps</button></>}
+        </div>}
+        {section === 'plan' && upcoming.length > 0 && <nav className="schedule-dates" aria-label="Upcoming schedules">
           <span>Upcoming schedules</span>{upcoming.map((day) => <button key={day} className="button secondary" type="button" aria-current={day === date ? 'date' : undefined} disabled={busy} onClick={() => setDate(day)}>{dateText(day)}</button>)}
         </nav>}
         {datesError && <p role="status" className="step-label">{datesError}</p>}
         <div className="sr-only" role="status" aria-live="polite">{notice}</div>
         {loading && <div className="panel schedule-skeleton" role="status"><strong>Loading your pump plan…</strong><div aria-hidden="true"><span /><span /><span /></div></div>}
         {!dialog && (conflictBanner || (error && <div className="error-banner" role="alert"><CircleAlert size={20} /><span>{error}</span><button className="button secondary" onClick={() => void load()}>Try again</button></div>))}
-        {!loading && !error && !plan && <section className="panel no-schedule"><CalendarRange size={28} /><h2>No schedule for this date</h2>
+        {section === 'plan' && !loading && !error && !plan && <section className="panel no-schedule"><CalendarRange size={28} /><h2>No schedule for this date</h2>
           {selectedPump.archived ? <p>Restore this pump in Manage pumps to open a new schedule.</p> : <><p>Set the pump's operating hours, then add plot requests for this day.</p>
             <div className="detail-actions"><button className="button primary" onClick={() => { setCopyPrevious(false); open({ type: 'create' }); }}><Plus size={18} />Create schedule</button>
-              <button className="button secondary" onClick={() => { setCopyPrevious(true); open({ type: 'create' }); }}>Copy from previous date</button></div></>}
+              <button className="button primary" onClick={() => { setCopyPrevious(true); open({ type: 'create' }); }}>Copy from previous date</button></div></>}
         </section>}
         {plan && section === 'plan' && <>
           <section className="field-hero" aria-label="Pump operating hours">
             <div className="field-content"><h2>{pump.pump}</h2><p>{pump.location}</p><span><Clock3 size={16} /> {clockText(pump.start)}–{clockText(pump.end)} IST</span></div>
           </section>
           <div className="publish-bar">
-            <p><strong>{status}</strong>{dirty && plan.publishedVersion ? ' · Unpublished changes' : ''}</p>
-            {dirty && !closed && <button className="button primary" disabled={busy} onClick={() => void update({ type: 'publish' })}>Publish changes</button>}
+            <p className="status-pill"><strong>{status}</strong>{dirty && plan.publishedVersion ? ' · Unpublished changes' : ''}</p>
+            {dirty && !closed && <button className="button primary" disabled={busy} onClick={() => void update({ type: 'publish' })}>Publish schedule</button>}
             {!dirty && !closed && plan.publishedVersion && !plan.outages.some((outage) => !outage.resolved) && <button className="button secondary" disabled={busy} onClick={() => open({ type: 'close-plan' })}>Close schedule</button>}
           </div>
           <section className="metrics" aria-label="Evening plan overview">
@@ -219,11 +225,14 @@ export function App({ token, profile, account, date, setDate, pump: selectedPump
           </section>
           <div className="plan-grid"><Timeline key={plan.version} plan={plan} strategy={strategy} setStrategy={setStrategy} select={select} /><StatusRail plan={plan} select={select} /></div>
           <div className="schedule-exports detail-actions"><button className="button secondary" disabled={dirty || !plan.plots.length} onClick={() => open({ type: 'print' })}>Print run sheet</button>
+            {dirty && <small>Publish the schedule to print the run sheet.</small>}
             <button className="button secondary" onClick={() => downloadPlan(plan, 'csv')}>Download CSV</button>
             <button className="button secondary" onClick={() => downloadPlan(plan, 'json')}>Download JSON</button>
           </div>
         </>}
-        {plan && section === 'requests' && <RequestList plan={plan} select={select} />}
+        {plan && section === 'requests' && <RequestList plan={plan} select={select} edit={(plot) => open({ type: 'edit', id: plot.id })} />}
+        {section === 'requests' && plan?.plots.length === REQUEST_LIMIT && <p role="status">This pump can schedule up to {REQUEST_LIMIT} requests per day. The directory can hold additional plots.</p>}
+        {section === 'directory' && <section className="panel directory-workspace"><Directory token={token} /></section>}
         {section === 'activity' && <>{plan && <ActivityLog plan={plan} />}<button className="button secondary" onClick={() => open({ type: 'audit' })}>Open workspace activity</button></>}
       </main>
     </div>

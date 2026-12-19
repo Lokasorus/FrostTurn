@@ -10,8 +10,8 @@ const screenshots = process.env.FROSTTURN_SCREENSHOTS;
 if (screenshots) await mkdir(screenshots, { recursive: true });
 
 try {
-  for (const width of [360, 1440]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+  for (const [width, height] of [[1440, 900], [1280, 720], [900, 700], [768, 1024], [360, 740]]) {
+    const page = await browser.newPage({ viewport: { width, height } });
     const apiRequests = [];
     page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.method()); });
     await page.goto(base);
@@ -19,6 +19,10 @@ try {
     const growerLink = page.getByRole('link', { name: 'View a sample grower ticket' });
     await growerLink.waitFor();
     await page.getByRole('button', { name: 'Operator sign in' }).waitFor();
+    for (const target of [page.getByRole('button', { name: 'Operator sign in' }), page.getByRole('link', { name: 'Try interactive sample (read-only)' }), page.getByRole('button', { name: 'हिन्दी' })]) {
+      const bounds = await target.boundingBox();
+      assert(bounds && bounds.y + bounds.height <= height && bounds.height >= 44, `Landing control runs below ${width}×${height} or has a small tap target.`);
+    }
     apiRequests.length = 0;
     await growerLink.click();
     await page.getByRole('heading', { name: 'Sample grower ticket' }).waitFor();
@@ -91,7 +95,7 @@ try {
     assert.deepEqual(operations, ['SignUp', 'ConfirmSignUp', 'ForgotPassword', 'ConfirmForgotPassword']);
   }
 
-  console.log('Passed 360px and 1440px landing, operator and grower samples, Hindi webfont, keyboard focus, and zero sample API requests.');
+  console.log('Passed five viewports, operator and grower samples, Hindi webfont, keyboard focus, and zero sample API requests.');
   if (new URL(base).hostname === '127.0.0.1' || new URL(base).hostname === 'localhost') console.log('Passed sign-up, email verification and recovery with mocked Cognito transport.');
 } finally {
   await browser.close();
