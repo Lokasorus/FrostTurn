@@ -49,6 +49,7 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
       if (otherOutages.length >= 10) throw new PlanError('This plan already has 10 outages.');
       if (plan.completed.some((slot) => overlaps(slot, command.outage))) throw new PlanError('An outage cannot cover a completed turn.');
       next.outages = [...otherOutages, { ...command.outage, id: editing ? command.id : id }].sort((a, b) => a.start - b.start);
+      if (plan.locked) next.locked = plan.locked.filter((slot) => !overlaps(slot, command.outage));
       message = `Outage ${editing ? 'updated' : 'recorded'} for ${clockText(command.outage.start)}–${clockText(command.outage.end)}`;
       if (command.type === 'publish-outage') {
         next.status = 'OUTAGE_ACTIVE';
@@ -64,6 +65,7 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
       if (resolved.end <= resolved.start || resolved.end > end) throw new PlanError('Enter a restoration time after the outage start and within pump hours.');
       if (plan.completed.some((slot) => overlaps(slot, resolved))) throw new PlanError('The outage cannot cover a completed turn.');
       next.outages = plan.outages.map((slot) => slot.id === resolved.id ? resolved : slot);
+      if (plan.locked) next.locked = plan.locked.filter((slot) => !overlaps(slot, resolved));
       message = `Power restored at ${clockText(resolved.end)}`;
       break;
     }
@@ -85,6 +87,7 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
       if (!plot) throw new PlanError('That request has already been removed.');
       if (plan.completed.some((booking) => booking.plotId === plot.id)) throw new PlanError('A completed turn cannot be edited.');
       next.plots = plan.plots.map((entry) => entry.id === plot.id ? { ...entry, ...command.plot } : entry);
+      if (plan.locked) next.locked = plan.locked.filter((slot) => slot.plotId !== plot.id);
       message = `Request updated for ${command.plot.name}`;
       break;
     }
@@ -97,6 +100,7 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
         throw new PlanError('The new hours exclude a completed turn or a recorded outage.');
       }
       next.settings = hours;
+      if (plan.locked) next.locked = plan.locked.filter((slot) => slot.start >= hours.start && slot.end <= hours.end);
       message = 'Pump details and operating hours updated';
       break;
     }
@@ -105,6 +109,7 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
       if (!plot) throw new PlanError('That request has already been removed.');
       if (plan.completed.some((booking) => booking.plotId === command.id)) throw new PlanError('A completed turn cannot be removed.');
       next.plots = plan.plots.filter((entry) => entry.id !== command.id);
+      if (plan.locked) next.locked = plan.locked.filter((slot) => slot.plotId !== command.id);
       message = `Request removed for ${plot.name}`;
       break;
     }
@@ -115,6 +120,7 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
       const booking = buildSchedules(plan).optimized.bookings.find((entry) => entry.plotId === command.id);
       if (!booking) throw new PlanError('Assign a turn before marking it complete.');
       next.completed = [...plan.completed, booking];
+      if (plan.locked) next.locked = plan.locked.filter((slot) => slot.plotId !== command.id);
       message = `Turn completed for ${plot.name}`;
       break;
     }

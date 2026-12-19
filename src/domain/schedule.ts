@@ -11,7 +11,7 @@ function availableStarts(window: Slot, blocked: Slot[]) {
   });
 
   // Precompute the earliest contiguous placement for every duration and cursor.
-  return Array.from({ length: 9 }, (_, duration) => {
+  return Array.from({ length: 17 }, (_, duration) => {
     const starts = new Int16Array(availability.length + 1).fill(-1);
     for (let index = availability.length - 1; index >= 0; index--) {
       const fits = index + duration <= availability.length && availability.slice(index, index + duration).every(Boolean);
@@ -22,22 +22,24 @@ function availableStarts(window: Slot, blocked: Slot[]) {
 }
 
 function summarize(plan: Plan, proposed: Booking[]): Schedule {
-  const bookings = [...plan.completed, ...proposed].sort((a, b) => a.start - b.start);
+  const bookings = [...plan.completed, ...(plan.locked ?? []), ...proposed].sort((a, b) => a.start - b.start);
   const bookedIds = new Set(bookings.map((booking) => booking.plotId));
   return {
     bookings,
-    waiting: plan.plots.filter((plot) => !bookedIds.has(plot.id)).map((plot) => plot.id),
+    waiting: plan.plots.filter((plot) => !plot.deferredTo && !bookedIds.has(plot.id)).map((plot) => plot.id),
     queuedMinutes: bookings.reduce((sum, slot) => sum + slot.end - slot.start, 0),
   };
 }
 
 export function buildSchedules(plan: Plan) {
   const started = performance.now();
-  const finished = new Set(plan.completed.map((booking) => booking.plotId));
-  const requests = plan.plots.filter((plot) => !finished.has(plot.id));
+  const fixed = [...plan.completed, ...(plan.locked ?? [])];
+  const finished = new Set(fixed.map((booking) => booking.plotId));
+  const requests = plan.plots.filter((plot) => !plot.deferredTo && !finished.has(plot.id));
   const pending = [...requests].sort((a, b) => a.id < b.id ? -1 : a.id === b.id ? 0 : 1);
   const window = plan.settings ?? DEFAULT_SETTINGS;
-  const starts = availableStarts(window, [...plan.outages, ...plan.completed]);
+  const blocked = [...plan.outages, ...fixed];
+  const starts = availableStarts(window, blocked);
 
   function place(plot: Plot, cursor: number) {
     const start = starts[plot.minutes / SLOT_MINUTES][(cursor - window.start) / SLOT_MINUTES];
@@ -111,7 +113,7 @@ export function buildSchedules(plan: Plan) {
     let streak = 0;
     for (let start = window.start; start + SLOT_MINUTES <= Math.min(plot.deadline, window.end); start += SLOT_MINUTES) {
       const slot = { start, end: start + SLOT_MINUTES };
-      streak = [...plan.outages, ...plan.completed].some((block) => overlaps(block, slot)) ? 0 : streak + SLOT_MINUTES;
+      streak = blocked.some((block) => overlaps(block, slot)) ? 0 : streak + SLOT_MINUTES;
       available = Math.max(available, streak);
     }
     const first = { start: window.start, end: window.start + plot.minutes };

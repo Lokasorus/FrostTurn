@@ -3,7 +3,7 @@ import type { APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 type ReadAsset = (key: string) => Promise<Uint8Array | null>;
 
 function assetInfo(path: string) {
-  if (path === '/' || path === '/sample' || path === '/index.html') return { key: 'index.html', contentType: 'text/html; charset=utf-8', maxAge: 0 };
+  if (path === '/' || path === '/sample' || path === '/index.html' || /^\/(g|r|request-status)\/[^/]+$/.test(path)) return { key: 'index.html', contentType: 'text/html; charset=utf-8', maxAge: 0 };
   if (path === '/sw.js') return { key: 'sw.js', contentType: 'text/javascript; charset=utf-8', maxAge: 0 };
   if (path === '/manifest.webmanifest') return { key: 'manifest.webmanifest', contentType: 'application/manifest+json', maxAge: 0 };
   if (path === '/frostturn-icon.svg') return { key: 'frostturn-icon.svg', contentType: 'image/svg+xml', maxAge: 3600 };

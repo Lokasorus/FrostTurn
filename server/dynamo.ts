@@ -93,7 +93,7 @@ export class DynamoRepository implements Repository {
   async commit(writes: PendingWrite[]) {
     try {
       await traceAsync('dynamo', () => this.client.send(new TransactWriteCommand({
-        TransactItems: writes.map(({ key, record, version }) => {
+        TransactItems: writes.map(({ key, record, version, checkOnly }) => {
           const names: Record<string, string> = { '#expiry': 'expiresAt' };
           const values: Record<string, string | number> = { ':now': Math.floor(Date.now() / 1000) };
           let condition = 'attribute_not_exists(pk) OR #expiry <= :now';
@@ -103,6 +103,7 @@ export class DynamoRepository implements Repository {
             values[':version'] = version;
             condition = `#value.${record.kind === 'plan' ? '#plan.' : ''}#version = :version AND (attribute_not_exists(#expiry) OR #expiry > :now)`;
           }
+          if (checkOnly) return { ConditionCheck: { TableName: this.tableName, Key: { pk: key }, ConditionExpression: condition, ExpressionAttributeNames: names, ExpressionAttributeValues: values } };
           return { Put: {
             TableName: this.tableName, Item: storedItem(key, record),
             ConditionExpression: condition, ExpressionAttributeNames: names, ExpressionAttributeValues: values,

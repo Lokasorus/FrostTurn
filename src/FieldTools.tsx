@@ -63,7 +63,7 @@ function DirectoryFields({ value }: { value?: DirectoryPlot }) {
     <label>Crop<input name="crop" defaultValue={value?.crop} minLength={2} maxLength={30} required /></label>
     <label>Phone (optional)<input name="phone" type="tel" defaultValue={value?.phone} pattern="[+][1-9][0-9]{7,14}" /></label>
     <div className="field-pair"><label>Preferred language<select name="language" defaultValue={value?.language ?? 'en'}><option value="en">English</option><option value="hi">हिन्दी</option></select></label>
-      <label>Pump minutes<input name="minutes" type="number" min={15} max={120} step={15} defaultValue={value?.minutes ?? 30} required /></label></div>
+      <label>Pump minutes<input name="minutes" type="number" min={15} max={240} step={15} defaultValue={value?.minutes ?? 30} required /></label></div>
     <label>Notes<input name="notes" defaultValue={value?.notes} maxLength={200} /></label>
   </>;
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, ArrowDownUp, BookOpen, CalendarDays, CalendarRange, Check, CircleAlert, Clock3, Droplets, ListChecks, LogOut, MapPin, Plus, Search, Settings2, Sprout, ZapOff } from 'lucide-react';
+import { Activity, ArrowDownUp, BookOpen, CalendarDays, CalendarRange, Check, CircleAlert, Clock3, Droplets, Inbox as InboxIcon, ListChecks, LogOut, MapPin, Plus, Search, Settings2, Sprout, ZapOff } from 'lucide-react';
 import { ApiError, operatorApi, type WorkspaceProfile } from './client';
 import { OutageForm, PanelDialog, PlotDetails, RequestForm, SettingsForm } from './Dialogs';
 import { AuditLog, Directory } from './FieldTools';
@@ -7,15 +7,19 @@ import { WhatIf } from './WhatIf';
 import { RunSheet } from './RunSheet';
 import { downloadPlan } from './downloads';
 import { OfflineStatus } from './OfflineStatus';
+import { Inbox, IntakeLink } from './Inbox';
+import { LiveStatus } from './LiveStatus';
+import { useLiveSync } from './hooks/useLiveSync';
 import type { LinkAction } from './ShareTools';
 import { StatusRail, Timeline, type Strategy } from './Timeline';
 import { REQUEST_LIMIT, clockText, dateText, todayInIndia, type Command, type PlanSettings, type PlanView, type Plot } from './domain/model';
 import type { DirectoryPlot, Pump } from './domain/workspace';
 
-type Section = 'plan' | 'requests' | 'directory' | 'activity';
-type Dialog = { type: 'outage' | 'what-if' | 'request' | 'create' | 'settings' | 'directory' | 'picker' | 'audit' | 'close-plan' | 'print' } | { type: 'plot' | 'edit'; id: string };
+export type Section = 'plan' | 'inbox' | 'requests' | 'directory' | 'activity';
+type Dialog = { type: 'outage' | 'what-if' | 'request' | 'create' | 'settings' | 'picker' | 'audit' | 'close-plan' | 'print' | 'intake' } | { type: 'plot' | 'edit'; id: string };
 const sections = [
   { id: 'plan', label: 'Pump plan', icon: CalendarRange },
+  { id: 'inbox', label: 'Inbox', icon: InboxIcon },
   { id: 'requests', label: 'Plot requests', icon: ListChecks },
   { id: 'directory', label: 'Plot directory', icon: BookOpen },
   { id: 'activity', label: 'Activity log', icon: Activity },
@@ -46,11 +50,11 @@ function ActivityLog({ plan }: { plan: PlanView }) {
   </section>;
 }
 
-export function App({ token, profile, account, signOut, date, setDate, pump: selectedPump, pumps, changePump, managePumps }: {
+export function App({ token, profile, account, signOut, date, setDate, pump: selectedPump, pumps, changePump, managePumps, section, setSection }: {
   token: string; profile: WorkspaceProfile; account: () => void; signOut: () => void; date: string; setDate: (date: string) => void;
+  section: Section; setSection: (section: Section) => void;
   pump: Pump; pumps: Pump[]; changePump: (id: string) => void; managePumps: () => void;
 }) {
-  const [section, setSection] = useState<Section>('plan');
   const [strategy, setStrategy] = useState<Strategy>('optimized');
   const [plan, setPlan] = useState<PlanView | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -66,7 +70,19 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
   const [conflict, setConflict] = useState<ApiError['details']>();
   const [runSheet, setRunSheet] = useState<Record<string, string> | null>(null);
   const [fairness, setFairness] = useState<Array<{ id: string; missedYesterday: boolean; missedLast7Days: number }>>([]);
+  const [inboxRevision, setInboxRevision] = useState(0);
+  const [inboxCount, setInboxCount] = useState(0);
+  const [confirmations, setConfirmations] = useState<string[]>([]);
   const pumpId = selectedPump.id;
+  const sync = useLiveSync(true, (since) => operatorApi(token, date, pumpId).sync(since), (value) => {
+    setInboxCount(value.count ?? 0);
+    setInboxRevision(value.revision);
+    setConfirmations(value.confirmations ?? []);
+    if (!dialog && !busy && value.plan) {
+      const updated = value.plan;
+      setPlan((current) => !current || updated.version >= current.version ? updated : current);
+    }
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -106,6 +122,7 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
       const { plan: updated } = await operatorApi(token, date, pumpId).update(plan.version, command);
       setPlan(updated);
       setNotice(updated.activity[0]?.message ?? 'Plan updated');
+      sync.refresh();
       if (['outage', 'publish-outage', 'edit-outage', 'resolve-outage'].includes(command.type)) { setSection('plan'); setStrategy('optimized'); }
       setDialog(null);
     } catch (failure) {
@@ -128,7 +145,7 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
 
   async function createShare(plotId: string, action: LinkAction) {
     const share = await operatorApi(token, date, pumpId).share(plotId, action);
-    return share.token ? `${location.origin}/#grower=${share.token}` : null;
+    return share.token ? `${location.origin}/g/${share.token}` : null;
   }
 
   async function prepareRunSheet() {
@@ -156,13 +173,14 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
       setPlan((await operatorApi(token, date, pumpId).create(settings, false, copyPrevious)).plan);
       if (date >= todayInIndia()) setUpcoming((dates) => [...new Set([...dates, date])].sort().slice(0, 15));
       setNotice('Schedule opened');
+      sync.refresh();
       setDialog(null);
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not create the schedule.'); }
     finally { setBusy(false); }
   }
 
   const selected = dialog?.type === 'plot' || dialog?.type === 'edit' ? plan?.plots.find((plot) => plot.id === dialog.id) : null;
-  const titles = { outage: 'Manage outages', 'what-if': 'Preview a pump outage', request: 'Add a plot request', edit: 'Edit plot request', create: copyPrevious ? 'Copy previous schedule' : 'Create a daily schedule', settings: 'Edit pump details', plot: selected?.name ?? 'Plot unavailable', directory: 'Grower and plot directory', picker: 'Choose a directory plot', audit: 'Workspace activity', 'close-plan': 'Close this schedule?', print: 'Print pump run sheet' };
+  const titles = { outage: 'Manage outages', 'what-if': 'Preview a pump outage', request: 'Add a plot request', edit: 'Edit plot request', create: copyPrevious ? 'Copy previous schedule' : 'Create a daily schedule', settings: 'Edit pump details', plot: selected?.name ?? 'Plot unavailable', picker: 'Choose a directory plot', audit: 'Workspace activity', 'close-plan': 'Close this schedule?', print: 'Print pump run sheet' };
   const pump = plan?.settings ?? selectedPump.settings;
   const closed = plan?.status === 'COMPLETED';
   const dirty = Boolean(plan && (plan.status === 'DRAFT' || (plan.publishedVersion && plan.version !== plan.publishedVersion)));
@@ -173,13 +191,15 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
     </div><div className="detail-actions"><button className="button secondary" disabled={busy} onClick={() => void reloadConflict(false)}>Reload latest</button>
       {dialog && <button className="button secondary" disabled={busy} onClick={() => void reloadConflict(true)}>Review and reapply</button>}</div>
   </div>;
-  const heading = section === 'plan' ? 'Pump workspace' : section === 'directory' ? 'Grower and plot directory' : section === 'requests' ? 'Plot requests' : 'Activity log';
+  const heading = section === 'plan' ? 'Pump workspace' : section === 'inbox' ? 'Inbox' : section === 'directory' ? 'Grower and plot directory' : section === 'requests' ? 'Plot requests' : 'Activity log';
 
   return <div className="app-shell">
     <a className="skip-link" href="#main">Skip to pump workspace</a>
     <aside className="sidebar">
       <a className="brand" href="/" aria-label="FrostTurn home"><span className="brand-mark"><Droplets size={21} /></span><span>FrostTurn<small>Pump scheduling</small></span></a>
-      <nav aria-label="Workspace sections">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" title={label} aria-label={label} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}><Icon size={19} /><span>{label}</span></button>)}</nav>
+      <nav aria-label="Workspace sections">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" title={label} aria-label={label} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}><Icon size={19} /><span>{label}</span>
+        {id === 'inbox' && inboxCount > 0 && <b className="inbox-count" aria-hidden="true">{inboxCount}</b>}</button>)}</nav>
+      <p className="sr-only" role="status">{inboxCount} pending inbox requests</p>
       <div className="sidebar-footer"><button className="icon-button" title="Account" aria-label="Account" onClick={account}><Settings2 size={18} /></button><span><strong>{profile.workspace.profile.shed}</strong><small>{profile.workspace.profile.village}</small></span></div>
     </aside>
     <div className="workspace">
@@ -223,7 +243,7 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
             {plan.optimized.waiting.length > 0 ? <button className="metric metric-button" onClick={() => document.getElementById('needs-attention')?.focus()}><span className="metric-icon metric-warn"><CircleAlert size={20} /></span><div><span>Need backup</span><strong>{plan.optimized.waiting.length}</strong></div></button> : <div className="metric"><span className="metric-icon"><CircleAlert size={20} /></span><div><span>Need backup</span><strong>0</strong></div></div>}
             {plan.outages.length > 0 && !closed ? <button className="metric metric-button last-metric" onClick={() => open({ type: 'outage' })}><span className="metric-icon metric-warn"><ZapOff size={20} /></span><div><span>Power outages</span><strong>{plan.outages.length}</strong></div></button> : <div className="metric last-metric"><span className="metric-icon"><ZapOff size={20} /></span><div><span>Power outages</span><strong>{plan.outages.length}</strong></div></div>}
           </section>
-          <div className="plan-grid"><Timeline key={plan.version} plan={plan} strategy={strategy} setStrategy={setStrategy} select={select} /><StatusRail plan={plan} select={select} /></div>
+          <div className="plan-grid"><Timeline key={plan.version} plan={plan} strategy={strategy} setStrategy={setStrategy} select={select} confirmations={confirmations} /><StatusRail plan={plan} select={select} /></div>
           <div className="schedule-exports detail-actions"><button className="button secondary" disabled={dirty || !plan.plots.length} onClick={() => open({ type: 'print' })}>Print run sheet</button>
             {dirty && <small>Publish the schedule to print the run sheet.</small>}
             <button className="button secondary" onClick={() => downloadPlan(plan, 'csv')}>Download CSV</button>
@@ -232,11 +252,17 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
         </>}
         {plan && section === 'requests' && <RequestList plan={plan} select={select} edit={(plot) => open({ type: 'edit', id: plot.id })} />}
         {section === 'requests' && plan?.plots.length === REQUEST_LIMIT && <p role="status">This pump can schedule up to {REQUEST_LIMIT} requests per day. The directory can hold additional plots.</p>}
+        {(section === 'plan' || section === 'inbox') && <div className="inbox-controls">
+          <LiveStatus sync={sync} />
+          {!selectedPump.archived && <button className="button secondary" onClick={() => open({ type: 'intake' })}>Intake link</button>}
+        </div>}
+        {section === 'inbox' && <Inbox token={token} date={date} pump={pumpId} revision={inboxRevision} changed={() => { sync.refresh(); void load(); }} />}
         {section === 'directory' && <section className="panel directory-workspace"><Directory token={token} /></section>}
         {section === 'activity' && <>{plan && <ActivityLog plan={plan} />}<button className="button secondary" onClick={() => open({ type: 'audit' })}>Open workspace activity</button></>}
       </main>
     </div>
-    {dialog && <PanelDialog key={dialog.type} title={titles[dialog.type]} close={close}>
+    {dialog?.type === 'intake' && <IntakeLink token={token} date={date} pump={pumpId} close={close} />}
+    {dialog && dialog.type !== 'intake' && <PanelDialog key={dialog.type} title={titles[dialog.type]} close={close}>
       {conflictBanner || (error && <p className="error-banner" role="alert">{error}</p>)}
       {dialog.type === 'create' && <SettingsForm settings={selectedPump.settings} action={copyPrevious ? 'Copy schedule' : 'Create schedule'} busy={busy} submit={(settings) => void createSchedule(settings)} />}
       {dialog.type === 'settings' && plan && <SettingsForm settings={pump} busy={busy} submit={(settings) => void update({ type: 'settings', settings })} />}
@@ -249,7 +275,6 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
         <PlotDetails key={selected.id} plan={plan} plot={selected} busy={busy} fairness={fairness.find((entry) => entry.id === selected.id)} submit={(command) => void update(command)} share={(action) => createShare(selected.id, action)} info={() => operatorApi(token, date, pumpId).linkInfo(selected.id)}
           language={profile.workspace.profile.language} edit={() => open({ type: 'edit', id: selected.id })} />
       </> : <p>This plot was removed from the plan.</p>)}
-      {dialog.type === 'directory' && <Directory token={token} />}
       {dialog.type === 'picker' && <Directory token={token} select={(plot) => { setDirectory(plot); open({ type: 'request' }); }} />}
       {dialog.type === 'audit' && <AuditLog token={token} />}
       {dialog.type === 'close-plan' && <div className="dialog-form"><p>Closing publishes the final schedule and locks its requests.</p><button className="button primary" disabled={busy} onClick={() => void update({ type: 'close-plan' })}>Confirm closure</button></div>}

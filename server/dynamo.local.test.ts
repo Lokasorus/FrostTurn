@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApi } from './api';
 import { DynamoRepository } from './dynamo';
 import { OPERATOR_DATE_INDEX } from './repository';
+import { testLinkSealer } from './link-crypto';
+import { todayInIndia } from '../src/domain/model';
 
 const endpoint = process.env.FROSTTURN_DYNAMODB_LOCAL;
 
@@ -35,7 +37,7 @@ describe.runIf(Boolean(endpoint))('AWS DynamoDB Local integration', () => {
       }],
     }));
     tableCreated = true;
-    api = createApi(new DynamoRepository(table, DynamoDBDocumentClient.from(client)), undefined, true);
+    api = createApi(new DynamoRepository(table, DynamoDBDocumentClient.from(client)), undefined, true, testLinkSealer());
   }, 15_000);
 
   afterAll(async () => {
@@ -89,5 +91,35 @@ describe.runIf(Boolean(endpoint))('AWS DynamoDB Local integration', () => {
     const { entries } = await (await request('audit')).json();
     expect(entries).toHaveLength(2);
     expect(entries.map(({ action }: { action: string }) => action)).toContain('REQUEST_ADDED');
+  }, 15_000);
+
+  it('publishes one private ticket atomically when two inbox approvals compete', async () => {
+    const date = todayInIndia();
+    const pump = { pump: 'Fixture pump', location: 'Bharatpur', start: 600, end: 900 };
+    const request = (path: string, method = 'GET', body?: object, capability?: string, key?: string) => api(new Request(`http://localhost/api/${path}`, {
+      method, body: body && JSON.stringify(body),
+      headers: { ...(capability ? { Authorization: `Bearer ${capability}` } : {}), ...(key ? { 'Idempotency-Key': key } : {}) },
+    }), path.startsWith('operator/') ? 'workflow-dynamo-fixture' : undefined);
+    expect((await request('operator/profile', 'PUT', { version: 0, workspace: {
+      profile: { displayName: 'Fixture user', shed: 'Fixture shed', village: 'Bharatpur', phone: '', language: 'en' }, pump, plots: [],
+    } })).status).toBe(201);
+    await request('operator/intake', 'POST', { action: 'enable' });
+    const { code } = await (await request('operator/intake')).json();
+    const submission = await request('intake', 'POST', {
+      date, name: 'Fixture field', grower: 'Fixture grower', phone: '', minutes: 30, deadline: 720, note: '', language: 'hi', crop: 'Peas',
+    }, code, 'dynamo-fixture-idempotency');
+    expect(submission.status).toBe(201);
+    const { receipt } = await submission.json();
+    const inbox = `operator/inbox?date=${date}`;
+    const { items } = await (await request(inbox)).json();
+    expect(items).toHaveLength(1);
+    const body = { action: 'approve', id: items[0].id, todayVersion: 0 };
+    const decisions = await Promise.all([request(inbox, 'POST', body), request(inbox, 'POST', body)]);
+    expect(decisions.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const status = await (await request('request-status', 'GET', undefined, receipt)).json();
+    expect(status.request.status).toBe('APPROVED');
+    const token = status.request.ticket.split('/').at(-1);
+    expect((await request('grower/action', 'POST', { action: 'ACKNOWLEDGE' }, token)).status).toBe(201);
+    expect(await (await request(`operator/sync?date=${date}`)).json()).toMatchObject({ count: 0, confirmations: [items[0].id] });
   }, 15_000);
 });

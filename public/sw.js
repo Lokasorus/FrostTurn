@@ -33,7 +33,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.pathname.startsWith('/api/')) return;
-  if (request.mode === 'navigate' && ['/', '/sample'].includes(url.pathname)) {
+  if (request.mode === 'navigate' && (['/', '/sample'].includes(url.pathname) || /^\/g\/[^/]+$/.test(url.pathname))) {
     event.respondWith(documentResponse(request));
     return;
   }

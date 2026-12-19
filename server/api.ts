@@ -8,6 +8,7 @@ import { operatorRoute } from './operator.ts';
 import { createLinks } from './links.ts';
 import { LinkEncryptionError, type LinkSealer } from './link-crypto.ts';
 import type { createAudio } from './audio.ts';
+import { createWorkflow } from './workflow.ts';
 
 const requestSchema = z.object({ version: z.number().int().positive(), command: commandSchema });
 const shareSchema = z.object({ plotId: z.string().min(1).max(36) });
@@ -20,6 +21,7 @@ function keyFor(prefix: string, token: string) {
 
 export function createApi(repository: Repository, auth?: OperatorAuthConfig, enableLegacyTestSessions = false, sealer?: LinkSealer, audio?: ReturnType<typeof createAudio>) {
   const links = createLinks(repository, sealer);
+  const workflow = createWorkflow(repository, links, sealer);
   return async (request: Request, operatorId?: string, requestId: string = randomUUID()): Promise<Response> => {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -52,6 +54,10 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
       }
 
       const token = request.headers.get('authorization')?.replace(/^Bearer /i, '') ?? '';
+      if (path === '/api/intake' || path.startsWith('/api/intake/')) return await workflow.publicIntake(path.split('/')[3] ?? token, request, reply, fail, readBody);
+      if (path === '/api/request-status' || path.startsWith('/api/request-status/')) return await workflow.receipt(path.split('/')[3] ?? token, request, reply, fail);
+      const growerWorkflow = /^\/api\/grower(?:\/([^/]+))?\/(poll|action)$/.exec(path);
+      if (growerWorkflow) return await workflow.ticket(growerWorkflow[1] ?? token, request, reply, fail, readBody);
       const audioPath = /^\/api\/grower\/([A-Za-z0-9_-]+)\/audio$/.exec(path);
       if (path === '/api/grower/audio' || audioPath) {
         if (method !== 'GET') return fail(405, 'Grower audio is read-only.', 'METHOD_NOT_ALLOWED');
@@ -76,7 +82,7 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
 
       if (path.startsWith('/api/operator/')) {
         if (!operatorId) return fail(401, 'Sign in to open your pump workspace.');
-        return await operatorRoute(repository, request, operatorId, reply, fail, readBody, links);
+        return await operatorRoute(repository, request, operatorId, reply, fail, readBody, links, workflow);
       }
 
       if (!enableLegacyTestSessions) return fail(404, 'This FrostTurn route does not exist.');

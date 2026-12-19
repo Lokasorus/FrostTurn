@@ -24,7 +24,7 @@ export function SignIn({ session }: { session: OperatorSession }) {
         <a className="sample-link" href="/sample">Try interactive sample (read-only)<ArrowRight size={15} /></a>
         <div className="grower-entry">
           <h2>For farmers and growers</h2>
-          <p>Open the link or scan the QR code shared by your pump operator to see your turn.</p>
+          <p>Open your pump’s request link to ask for a turn, or use your personal ticket to check your schedule.</p>
           <a className="sample-link" href="/sample?view=grower">View a sample grower ticket<ArrowRight size={15} /></a>
         </div>
         {session.error && <p className="error-banner" role="alert">{session.error}</p>}

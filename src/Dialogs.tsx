@@ -84,7 +84,7 @@ export function RequestForm({ plan, edited, directory, browse, busy, submit }: {
     {browse && <button type="button" className="button secondary" onClick={browse}>Choose from directory</button>}
     <label>Plot name<input name="name" defaultValue={edited?.name ?? directory?.name} placeholder="Example: Canal Bend" required minLength={2} maxLength={42} /></label>
     <label>Crop<input name="crop" defaultValue={edited?.crop ?? directory?.crop} placeholder="Example: Mustard" required minLength={2} maxLength={30} /></label>
-    <div className="field-pair"><label>Pump time<select name="minutes" defaultValue={edited?.minutes ?? directory?.minutes ?? 30}>{[15, 30, 45, 60, 75, 90, 105, 120].map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes</option>)}</select></label><TimeField name="deadline" label="Finish by" defaultValue={edited?.deadline ?? window.end} range={{ start: window.start + SLOT_MINUTES, end: window.end }} /></div>
+    <div className="field-pair"><label>Pump time<select name="minutes" defaultValue={edited?.minutes ?? directory?.minutes ?? 30}>{Array.from({ length: 16 }, (_, i) => (i + 1) * 15).map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes</option>)}</select></label><TimeField name="deadline" label="Finish by" defaultValue={edited?.deadline ?? window.end} range={{ start: window.start + SLOT_MINUTES, end: window.end }} /></div>
     <DialogActions><button form={formId} className="button primary" disabled={busy}>{busy ? 'Saving…' : edited ? 'Save request' : 'Add request'}</button></DialogActions>
   </form>;
 }

@@ -15,7 +15,7 @@ export const planSettingsSchema = z.object({
 export const plotInput = z.object({
   name: z.string().trim().min(2).max(42),
   crop: z.string().trim().min(2).max(30),
-  minutes: z.number().int().min(SLOT_MINUTES).max(120).multipleOf(SLOT_MINUTES),
+  minutes: z.number().int().min(SLOT_MINUTES).max(240).multipleOf(SLOT_MINUTES),
   deadline: clock.min(SLOT_MINUTES),
   directoryId: id.optional(),
 });

@@ -60,7 +60,7 @@ export class FrostTurnStack extends Stack {
       environment: { TABLE_NAME: table.tableName },
       bundling: { minify: true, target: 'node22', bundleAwsSDK: true },
     });
-    table.grant(handler, 'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:BatchGetItem');
+    table.grant(handler, 'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:BatchGetItem', 'dynamodb:ConditionCheckItem');
     const capabilityKey = new kms.Key(this, 'CapabilityKey', { enableKeyRotation: true, removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE });
     handler.addEnvironment('CAPABILITY_KEY_ARN', capabilityKey.keyArn);
     handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['kms:GenerateDataKey', 'kms:Decrypt'], resources: [capabilityKey.keyArn],
@@ -90,9 +90,17 @@ export class FrostTurnStack extends Stack {
       ['/api/grower', [apigateway.HttpMethod.ANY]],
       ['/api/grower/audio', [apigateway.HttpMethod.ANY]],
       ['/api/grower/{token}/audio', [apigateway.HttpMethod.ANY]],
+      ['/api/grower/poll', [apigateway.HttpMethod.GET]],
+      ['/api/grower/action', [apigateway.HttpMethod.POST]],
+      ['/api/grower/{token}/poll', [apigateway.HttpMethod.GET]],
+      ['/api/grower/{token}/action', [apigateway.HttpMethod.POST]],
+      ['/api/intake', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST]],
+      ['/api/intake/{code}', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST]],
+      ['/api/request-status', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST]],
+      ['/api/request-status/{token}/poll', [apigateway.HttpMethod.GET]],
     ] as const;
     const routeResources = routes.flatMap(([path, methods]) => gateway.addRoutes({ path, methods: [...methods], integration }));
-    for (const path of ['/', '/sample', '/index.html', '/assets/{file}', '/fonts/{file}', '/mustard-field.webp', '/sw.js', '/manifest.webmanifest', '/frostturn-icon.svg']) {
+    for (const path of ['/', '/sample', '/g/{token}', '/r/{code}', '/request-status/{token}', '/index.html', '/assets/{file}', '/fonts/{file}', '/mustard-field.webp', '/sw.js', '/manifest.webmanifest', '/frostturn-icon.svg']) {
       routeResources.push(...gateway.addRoutes({ path, methods: [apigateway.HttpMethod.GET, apigateway.HttpMethod.HEAD], integration }));
     }
 
@@ -124,6 +132,15 @@ export class FrostTurnStack extends Stack {
       'POST /api/operator/share': { ThrottlingRateLimit: 4, ThrottlingBurstLimit: 8 },
       'ANY /api/grower/audio': { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 6 },
       'ANY /api/grower/{token}/audio': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 4 },
+      'POST /api/intake': { ThrottlingRateLimit: 4, ThrottlingBurstLimit: 12 },
+      'POST /api/intake/{code}': { ThrottlingRateLimit: 4, ThrottlingBurstLimit: 12 },
+      'POST /api/grower/action': { ThrottlingRateLimit: 4, ThrottlingBurstLimit: 12 },
+      'POST /api/grower/{token}/action': { ThrottlingRateLimit: 4, ThrottlingBurstLimit: 12 },
+      'GET /api/grower/poll': { ThrottlingRateLimit: 25, ThrottlingBurstLimit: 55 },
+      'GET /api/grower/{token}/poll': { ThrottlingRateLimit: 25, ThrottlingBurstLimit: 55 },
+      'GET /api/request-status': { ThrottlingRateLimit: 25, ThrottlingBurstLimit: 55 },
+      'GET /api/request-status/{token}/poll': { ThrottlingRateLimit: 25, ThrottlingBurstLimit: 55 },
+      'GET /api/operator/sync': { ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40 },
     };
     stage.accessLogSettings = { destinationArn: accessLogs.logGroupArn, format: JSON.stringify({
       requestId: '$context.requestId', method: '$context.httpMethod', route: '$context.routeKey', status: '$context.status',
@@ -241,6 +258,9 @@ export class FrostTurnStack extends Stack {
     for (const [path, methods] of [
       ['/api/operator/plan', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PUT, apigateway.HttpMethod.PATCH]],
       ['/api/operator/share', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST]],
+      ['/api/operator/intake', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST]],
+      ['/api/operator/inbox', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST]],
+      ['/api/operator/sync', [apigateway.HttpMethod.GET]],
       ['/api/operator/dates', [apigateway.HttpMethod.GET]],
       ['/api/operator/profile', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PUT]],
       ['/api/operator/pumps', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST, apigateway.HttpMethod.PATCH]],
@@ -284,7 +304,7 @@ export class FrostTurnStack extends Stack {
         functionAssociations: [{
           eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
           function: new cloudfront.Function(this, 'SampleRoute', {
-            code: cloudfront.FunctionCode.fromInline("function handler(event) { var r = event.request; if (r.uri === '/sample') r.uri = '/index.html'; return r; }"),
+            code: cloudfront.FunctionCode.fromInline("function handler(event) { var r = event.request; if (r.uri === '/sample' || /^\\/(g|r|request-status)\\/[^/]+$/.test(r.uri)) r.uri = '/index.html'; return r; }"),
           }),
         }],
       },

@@ -6,6 +6,7 @@ import { commandSchema, operatorDate, planSettingsSchema, workspaceSchema } from
 import { addDays, directoryEdit, directoryInput, entityId, FIRST_PUMP_ID, pumpEdit, type AuditEntry, type DirectoryPlot, type Pump } from '../src/domain/workspace.ts';
 import type { DirectoryRecord, IndexKey, PendingWrite, PlanRecord, Repository } from './repository';
 import type { createLinks } from './links.ts';
+import type { createWorkflow } from './workflow.ts';
 import { AwsSmsDltAdapter, WhatsAppLinkAdapter } from './notifications.ts';
 import { traceSync } from './telemetry.ts';
 
@@ -17,8 +18,8 @@ const pageKeySchema = z.object({ pk: z.string().max(220), operator: z.string().m
 export function hash(value: string) { return createHash('sha256').update(value).digest('hex'); }
 const normalized = (value: string) => value.normalize('NFKC').trim().toLowerCase();
 const directoryId = (name: string) => hash(normalized(name)).slice(0, 36);
-const planKey = (operator: string, pump: string, date: string) => pump === FIRST_PUMP_ID ? `${operator}#${date}` : `${operator}#PUMP#${pump}#${date}`;
-const dateGroup = (operator: string, pump: string) => pump === FIRST_PUMP_ID ? operator : `${operator}#PUMP#${pump}`;
+export const planKey = (operator: string, pump: string, date: string) => pump === FIRST_PUMP_ID ? `${operator}#${date}` : `${operator}#PUMP#${pump}#${date}`;
+export const dateGroup = (operator: string, pump: string) => pump === FIRST_PUMP_ID ? operator : `${operator}#PUMP#${pump}`;
 const plotKey = (plot: { directoryId?: string; name: string }) => plot.directoryId ?? normalized(plot.name);
 
 export function scheduleSummary(plan: PlanView) {
@@ -44,6 +45,7 @@ export async function operatorRoute(
   fail: (status: number, message: string, code?: string) => Response,
   readBody: () => Promise<unknown>,
   links: ReturnType<typeof createLinks>,
+  workflow: ReturnType<typeof createWorkflow>,
 ) {
   const { pathname, searchParams } = new URL(request.url);
   const path = pathname.replace('/api/operator/', '');
@@ -53,7 +55,7 @@ export async function operatorRoute(
   const actor = profile?.kind === 'profile' ? profile.workspace.profile.displayName : 'Operator';
   const now = new Date().toISOString();
   const profileKey = `${operator}#PROFILE`;
-  const stamp = searchParams.get('pump') ?? FIRST_PUMP_ID;
+  const stamp = searchParams.get('pumpId') ?? searchParams.get('pump') ?? FIRST_PUMP_ID;
   if (!entityId.safeParse(stamp).success) return fail(400, 'Choose a valid pump.');
   const pumpKey = `${operator}#PUMPS#${stamp}`;
   const planHeaders = (plan: PlanView) => ({ ETag: `"${plan.version}"` });
@@ -86,9 +88,14 @@ export async function operatorRoute(
     const operation: PendingWrite[] = operationKey && cacheResponse ? [{
       key: operationKey, record: { kind: 'operation', status, response, hash: operationHash, expiresAt: Math.floor(Date.now() / 1000) + 86400 },
     }] : [];
-    const succeeded = await repository.commit([...writes, audit, ...operation]);
+    const revision = writes.some(({ record }) => record.kind === 'workflow') || !writes.some(({ record }) => ['plan', 'pump', 'link'].includes(record.kind))
+      ? [] : [await workflow.revisionWrite(operator, stamp)];
+    const succeeded = await repository.commit([...writes, ...revision, audit, ...operation]);
     return succeeded ? reply(status, response, headers) : await replay();
   };
+
+  const inbox = await workflow.operator(path, operator, stamp, new URL(request.url), method, body, commit, reply, fail);
+  if (inbox) return inbox;
 
   async function getPump() {
     const record = await repository.get(pumpKey);

@@ -2,6 +2,7 @@ import type { PlanView, Slot } from '../src/domain/model';
 import type { OperatorWorkspace } from '../src/domain/validation';
 import type { AuditEntry, DirectoryPlot, Pump } from '../src/domain/workspace';
 import type { SealedLink } from './link-crypto';
+import type { InboxEntry } from '../src/domain/workflow';
 
 export const OPERATOR_DATE_INDEX = 'OperatorDates';
 
@@ -36,9 +37,14 @@ export type DirectoryRecord = Indexed & { kind: 'directory'; version: number; pl
 export type AuditRecord = Indexed & { kind: 'audit'; entry: AuditEntry };
 export type OperationRecord = { kind: 'operation'; hash: string; status: number; response: object; expiresAt: number };
 export type LinkRecord = { kind: 'link'; version: number; tokenHash?: string; sealed?: SealedLink; linkExpiresAt: number; expiresAt: number };
-export type RecordValue = PlanRecord | ShareRecord | ProfileRecord | PumpRecord | DirectoryRecord | AuditRecord | OperationRecord | LinkRecord;
+export type WorkflowRecord = { kind: 'workflow'; version: number; pending: Record<string, number>; pendingIds?: Record<string, string[]>; intake?: { enabled: boolean; hash: string; sealed: SealedLink }; expiresAt?: never };
+export type IntakeLookup = { kind: 'intake'; scope: string; pump: string; expiresAt?: never };
+export type InboxRecord = { kind: 'inbox'; version: number; group: string; order: string; entry: InboxEntry; receipt?: { hash: string; sealed: SealedLink }; link?: { key: string; version: number }; expiresAt: number };
+export type ReceiptLookup = { kind: 'receipt'; requestKey: string; expiresAt: number };
+export type TicketActions = { kind: 'ticket-actions'; version: number; latest?: string; confirmedAt?: string; slot?: Slot; expiresAt: number };
+export type RecordValue = PlanRecord | ShareRecord | ProfileRecord | PumpRecord | DirectoryRecord | AuditRecord | OperationRecord | LinkRecord | WorkflowRecord | IntakeLookup | InboxRecord | ReceiptLookup | TicketActions;
 export type IndexKey = { pk: string; operator: string; scheduledDate: string };
-export type PendingWrite = { key: string; record: RecordValue; version?: number };
+export type PendingWrite = { key: string; record: RecordValue; version?: number; checkOnly?: boolean };
 
 export function indexKey(pk: string, value: RecordValue): IndexKey | undefined {
   if ('group' in value) return { pk, operator: value.group, scheduledDate: value.order };
@@ -120,7 +126,7 @@ export class MemoryRepository implements Repository {
       const existing = this.records.get(key);
       if (version === undefined ? existing && isCurrent(existing) : !existing || !isCurrent(existing) || versionOf(existing) !== version) return false;
     }
-    for (const { key, record } of writes) this.records.set(key, structuredClone(record));
+    for (const { key, record, checkOnly } of writes) if (!checkOnly) this.records.set(key, structuredClone(record));
     return true;
   }
 }

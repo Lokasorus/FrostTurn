@@ -498,3 +498,37 @@ input::placeholder { color: #65766c; }
   .sample-comparison { padding: 9px 11px; }
   .sample-comparison p { margin: 3px 0; }
 }
+
+.sidebar nav button { position: relative; }
+.inbox-count { min-width: 20px; padding: 2px 5px; border-radius: 10px; color: var(--deep); background: #d7e9ca; font-size: 11px; text-align: center; }
+.inbox-controls, .live-status, .inbox-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inbox-controls { justify-content: space-between; margin-block: 12px; }
+.live-status { font-size: 12px; color: var(--muted); }
+.live-status .status-pill { display: inline-flex; gap: 6px; align-items: center; }
+.live-status i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #9c6730; }
+.live-status i[data-live='true'] { background: var(--green); }
+.inbox-panel, .request-card, .decision-card { padding: 16px; }
+.inbox-toolbar { margin-bottom: 14px; }
+.inbox-toolbar label { display: flex; align-items: center; gap: 8px; }
+.inbox-toolbar select, .public-date input, .inbox-preview select, .dialog-form textarea { min-height: 44px; padding: 7px 9px; color: var(--text); background: white; border: 1px solid #cbd9ce; border-radius: 6px; font: inherit; max-width: 100%; }
+.inbox-group + .inbox-group { margin-top: 13px; }
+.inbox-group h2, .request-card h2, .decision-card h2 { font-size: 18px; }
+.inbox-preview { margin-top: 12px; padding: 12px; background: var(--base); border-radius: 8px; }
+.inbox-preview ul { padding-left: 22px; }
+.confirmed-turn { display: inline-flex; align-items: center; gap: 3px; color: var(--green); font-size: 12px; line-height: 1.5; font-weight: 800; }
+.dialog-form .check-field { display: flex; align-items: center; gap: 8px; }
+.public-date { display: grid; gap: 5px; margin-block: 12px; font-weight: 800; }
+.public-form { padding: 14px; }
+.intake-notice { padding: 10px 12px; background: var(--mint); border-radius: 7px; }
+.honey-field { position: absolute; left: -9999px; }
+.request-card { margin-block: 9px; }
+.request-card .button { margin-top: 9px; }
+.ticket-actions { margin-top: 12px; }
+.decision-card p { margin-top: 6px; }
+.grower-contact p { flex-basis: 100%; font-size: 13px; }
+@media (max-width: 650px) {
+  .sidebar nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .sidebar nav button { min-width: 0; }
+  .inbox-count { position: absolute; top: 0; right: 0; }
+  .inbox-controls { justify-content: flex-start; }
+}

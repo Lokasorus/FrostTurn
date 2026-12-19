@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { App } from './App';
+import { App, type Section } from './App';
 import { Account } from './auth/Account';
 import { useOperatorSession, type OperatorSession } from './auth/operator-session';
 import { operatorApi, type WorkspaceProfile } from './client';
@@ -13,6 +13,7 @@ import { operatorDate, type OperatorWorkspace } from './domain/validation';
 import { FIRST_PUMP_ID, type Pump } from './domain/workspace';
 import { PumpManager } from './FieldTools';
 import { ErrorBoundary } from './ErrorBoundary';
+import { Intake, Receipt } from './GrowerRequests';
 import './styles.css';
 
 function subscribeToLinkChange(listener: () => void) {
@@ -26,6 +27,11 @@ function currentGrowerLink() {
 
 function FrostTurn() {
   const shareToken = useSyncExternalStore(subscribeToLinkChange, currentGrowerLink);
+  const publicPage = /^\/(g|r|request-status)\/([^/]+)$/.exec(location.pathname);
+  if (publicPage) {
+    const [, kind, token] = publicPage;
+    return kind === 'g' ? <Grower key={token} shareToken={token} /> : kind === 'r' ? <Intake code={token} /> : <Receipt token={token} />;
+  }
   if (location.pathname === '/sample') return new URLSearchParams(location.search).get('view') === 'grower' ? <SampleGrower /> : <Sample />;
   return shareToken === null ? <Workspace /> : <Grower key={shareToken} shareToken={shareToken} />;
 }
@@ -44,6 +50,7 @@ function SignedIn({ session, token }: { session: OperatorSession; token: string 
   latest.current = token;
   const [profile, setProfile] = useState<WorkspaceProfile | null | undefined>(undefined);
   const [account, setAccount] = useState(false);
+  const [section, setSection] = useState<Section>('plan');
   const [pumps, setPumps] = useState<Pump[]>([]);
   const [pumpId, setPumpId] = useState(() => new URLSearchParams(location.search).get('pump') ?? FIRST_PUMP_ID);
   const [pumpCursor, setPumpCursor] = useState<string | null>(null);
@@ -115,7 +122,7 @@ function SignedIn({ session, token }: { session: OperatorSession; token: string 
   if (!pump) return <p className="error-banner" role="alert">The pump list is unavailable. Refresh your workspace.</p>;
   return <>
     {error && <p className="error-banner" role="alert">{error}</p>}
-    <App key={`${pump.id}/${date}`} token={token} profile={profile} account={() => setAccount(true)} signOut={() => void session.signOut().catch(() => setError('Could not sign out. Try again.'))} date={date} setDate={selectDate}
+    <App key={`${pump.id}/${date}`} token={token} profile={profile} account={() => setAccount(true)} signOut={() => void session.signOut().catch(() => setError('Could not sign out. Try again.'))} date={date} setDate={selectDate} section={section} setSection={setSection}
       pump={pump} pumps={pumps} changePump={selectPump} managePumps={() => setManagingPumps(true)} />
     {account && <Account token={token} profile={profile} setProfile={setProfile} close={() => setAccount(false)} session={session} />}
     {managingPumps && <PumpManager token={token} selected={pump} pumps={pumps} close={() => setManagingPumps(false)}

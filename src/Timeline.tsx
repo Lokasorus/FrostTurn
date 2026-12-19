@@ -1,8 +1,8 @@
-import { ArrowUpRight, ChevronRight, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { DEFAULT_SETTINGS, clockText, type PlanView, type Plot, type Slot } from './domain/model';
 
 export type Strategy = 'optimized' | 'baseline';
-export function Timeline({ plan, strategy, setStrategy, select }: { plan: PlanView; strategy: Strategy; setStrategy: (value: Strategy) => void; select: (plot: Plot) => void }) {
+export function Timeline({ plan, strategy, setStrategy, select, confirmations = [] }: { plan: PlanView; strategy: Strategy; setStrategy: (value: Strategy) => void; select: (plot: Plot) => void; confirmations?: string[] }) {
   const window = plan.settings ?? DEFAULT_SETTINGS;
   const duration = window.end - window.start;
   const step = [15, 30, 60, 90, 120, 180, 240].find((interval) => duration <= interval * 6) ?? 240;
@@ -35,7 +35,7 @@ export function Timeline({ plan, strategy, setStrategy, select }: { plan: PlanVi
             <i className="deadline-line" style={{ left: position(plot.deadline) }} />
             {booking && <span className={`turn-block ${completed ? 'turn-completed' : ''}`} style={segment(booking)} key={`${booking.start}-${booking.end}`} />}
           </div></td>
-          <td className="turn-column">{booking ? <><span className="turn-time">{clockText(booking.start)}–{clockText(booking.end)}</span><small>{completed ? 'Complete' : `By ${clockText(plot.deadline)}`}</small></> : <><span className="waiting-label">Needs backup</span><small>By {clockText(plot.deadline)}</small></>}</td>
+          <td className="turn-column">{booking ? <><span className="turn-time">{clockText(booking.start)}–{clockText(booking.end)}</span><small>{completed ? 'Complete' : `By ${clockText(plot.deadline)}`}</small>{strategy === 'optimized' && confirmations.includes(plot.id) && <span className="confirmed-turn"><Check size={13} />Confirmed</span>}</> : <><span className="waiting-label">{plot.deferredTo ? 'Deferred' : 'Needs backup'}</span><small>{plot.deferredTo ?? `By ${clockText(plot.deadline)}`}</small></>}</td>
         </tr>;
       })}</tbody>
     </table> : <p className="empty-table">There are no plot requests. Add one to start planning.</p>}

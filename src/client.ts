@@ -2,6 +2,8 @@ import type { Command, GrowerView, OperatorAuthConfig, PlanSettings, PlanView } 
 import type { OperatorWorkspace } from './domain/validation';
 import { FIRST_PUMP_ID, type AuditEntry, type DirectoryInput, type DirectoryPlot, type Pump } from './domain/workspace';
 import type { LinkInfo } from './ShareTools';
+import type { InboxEntry, InboxPreview, IntakeDetails, RequestView } from './domain/workflow';
+import type { SyncResponse } from './hooks/useLiveSync';
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string, public readonly code?: string, public readonly requestId?: string, public readonly details?: { currentVersion?: number; currentSummary?: { requests: number; onTime: number }; updatedAt?: string | null; updatedBy?: string }) {
@@ -57,6 +59,17 @@ export const api = {
   audio: (token: string, language: 'en' | 'hi') => send<{ url: string }>(`grower/audio?lang=${language}`, 'GET', token),
 };
 
+const pollQuery = (since: number | null) => since === null ? '' : `?sinceRevision=${since}`;
+export type LiveTicket = GrowerView & { deferredTo?: string; confirmedAt?: string; currentRequest?: RequestView };
+export const growerWorkflow = {
+  intake: (code: string, date: string) => send<IntakeDetails>(`intake?date=${encodeURIComponent(date)}`, 'GET', code),
+  submit: (code: string, body: object, key: string) => send<{ receipt: string }>('intake', 'POST', code, body, true, new Headers({ 'Idempotency-Key': key })),
+  receipt: (token: string, since: number | null) => send<SyncResponse<{ request: RequestView }>>(`request-status${pollQuery(since)}`, 'GET', token),
+  withdraw: (token: string) => send<{ request: RequestView }>('request-status', 'POST', token, {}),
+  ticket: (token: string, since: number | null) => send<SyncResponse<{ ticket: LiveTicket }>>(`grower/poll${pollQuery(since)}`, 'GET', token),
+  action: (token: string, body: object) => send<{ request?: RequestView; confirmedAt?: string }>('grower/action', 'POST', token, body, true, new Headers({ 'Idempotency-Key': crypto.randomUUID() })),
+};
+
 export type WorkspaceProfile = { version: number; workspace: OperatorWorkspace };
 
 export function operatorApi(token: string, date: string, pump = FIRST_PUMP_ID) {
@@ -84,5 +97,10 @@ export function operatorApi(token: string, date: string, pump = FIRST_PUMP_ID) {
     fairness: () => send<{ plots: Array<{ id: string; missedYesterday: boolean; missedLast7Days: number }> }>(url('fairness'), 'GET', token),
     audit: (cursor?: string) => send<{ entries: AuditEntry[]; cursor: string | null }>(`operator/audit${cursor ? `?${options({ cursor })}` : ''}`, 'GET', token),
     notifications: () => send<{ whatsapp: boolean; sms: boolean; smsReason: string }>('operator/notifications', 'GET', token),
+    intake: () => send<{ enabled: boolean; code?: string }>(url('intake'), 'GET', token),
+    intakeAction: (action: 'enable' | 'disable' | 'rotate') => send<{ enabled: boolean }>(url('intake'), 'POST', token, { action }),
+    sync: (since: number | null) => send<SyncResponse<{ count: number; confirmations: string[]; plan: PlanView | null }>>(`${url('sync')}${since !== null ? `&sinceRevision=${since}` : ''}`, 'GET', token),
+    inbox: (status: 'pending' | 'all') => send<{ items: InboxEntry[] }>(`${url('inbox')}&status=${status}`, 'GET', token),
+    inboxDecision: (body: object) => send<InboxPreview & { request?: RequestView }>(url('inbox'), 'POST', token, body),
   };
 }

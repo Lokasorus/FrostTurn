@@ -26,7 +26,10 @@ function localApi(): Plugin {
         chunks.push(buffer);
       }
       const headers = new Headers();
-      if (incoming.headers.authorization) headers.set('authorization', incoming.headers.authorization);
+      for (const name of ['authorization', 'content-type', 'idempotency-key', 'if-match']) {
+        const value = incoming.headers[name];
+        if (typeof value === 'string') headers.set(name, value);
+      }
       const operatorId = incoming.url?.startsWith('/api/operator/') && incoming.headers.authorization === 'Bearer local-operator' ? 'local-operator' : undefined;
       const response = await api(new Request(`http://localhost${incoming.url}`, { method: incoming.method, headers, body: size ? Buffer.concat(chunks).toString('utf8') : undefined }), operatorId);
       outgoing.writeHead(response.status, Object.fromEntries(response.headers));

@@ -4,7 +4,7 @@ import type { GrowerView } from '../src/domain/model.ts';
 import { addDays } from '../src/domain/workspace.ts';
 import type { LinkSealer } from './link-crypto.ts';
 import { hash, publishedPlan, type Commit } from './operator.ts';
-import type { PlanRecord, Repository } from './repository.ts';
+import type { PendingWrite, PlanRecord, Repository } from './repository.ts';
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const pointer = (key: string, plotId: string) => `LINK#${hash(`${key}#${plotId}`)}`;
@@ -15,7 +15,7 @@ type Reply = (status: number, body: object, headers?: HeadersInit) => Response;
 type Fail = (status: number, error: string, code?: string) => Response;
 
 export function createLinks(repository: Repository, sealer?: LinkSealer) {
-  async function read(token: string): Promise<GrowerView | null> {
+  async function resolve(token: string) {
     if (!tokenPattern.test(token)) return null;
     const tokenHash = hash(token);
     const share = await repository.get(`SHARE#${tokenHash}`);
@@ -27,6 +27,13 @@ export function createLinks(repository: Repository, sealer?: LinkSealer) {
     const plan = publishedPlan(source);
     const plot = plan?.plots.find((entry) => entry.id === share.plotId);
     if (!plan || !plot) return null;
+    return { share, source, plan, plot, link, pointerKey: pointer(share.planKey, share.plotId) };
+  }
+
+  async function read(token: string): Promise<GrowerView | null> {
+    const access = await resolve(token);
+    if (!access) return null;
+    const { plan, plot, share, source } = access;
     const slot = plan.optimized.bookings.find((entry) => entry.plotId === plot.id);
     const oldSlot = source.previousTurns?.[plot.id];
     const scope = share.planKey.match(/^OPERATOR#[a-f0-9]{64}/)?.[0];
@@ -52,6 +59,29 @@ export function createLinks(repository: Repository, sealer?: LinkSealer) {
       preferredLanguage: directory?.kind === 'directory' ? directory.plot.language : profile?.kind === 'profile' ? profile.workspace.profile.language : undefined,
       linkExpiresAt: share.expiresAt,
     };
+  }
+
+  async function prepareMint(key: string, plotId: string, date: string) {
+    if (!sealer) throw new Error('Link encryption is unavailable.');
+    const link = pointer(key, plotId);
+    const state = await repository.get(link);
+    const previous = state?.kind === 'link' ? state : undefined;
+    const version = (previous?.version ?? 0) + 1;
+    const expiresAt = Math.floor(Date.parse(`${addDays(date, 2)}T00:00:00+05:30`) / 1000);
+    const token = randomBytes(32).toString('base64url');
+    const lookupHash = hash(token);
+    const sealed = await sealer.seal(token, link);
+    const writes: PendingWrite[] = [
+      { key: link, version: previous?.version, record: { kind: 'link', version, tokenHash: lookupHash, sealed, linkExpiresAt: expiresAt, expiresAt: Math.max(expiresAt + 7 * 86400, Math.ceil(Date.now() / 1000) + 8 * 86400) } },
+      { key: `SHARE#${lookupHash}`, record: { kind: 'share', planKey: key, plotId, expiresAt, linkVersion: version } },
+    ];
+    return { writes, reference: { key: link, version }, token, expiresAt };
+  }
+
+  async function openReference(reference: { key: string; version: number }) {
+    const current = await repository.get(reference.key);
+    if (!sealer || current?.kind !== 'link' || !current.sealed || current.version !== reference.version || current.linkExpiresAt <= Date.now() / 1000) return undefined;
+    return sealer.reveal(current.sealed, reference.key);
   }
 
   async function fromReceipt(receipt: object, status: number, reply: Reply, fail: Fail, replayed = false) {
@@ -108,5 +138,5 @@ export function createLinks(repository: Repository, sealer?: LinkSealer) {
     ], action === 'rotate' ? 'LINK_ROTATED' : 'LINK_ISSUED', plotId, { active: valid }, { active: true }, 201, receipt);
     return committed?.headers.has('Idempotency-Replayed') ? committed : committed?.ok ? reply(201, { token, expiresAt }) : committed ?? fail(409, 'The link changed in another view.');
   }
-  return { read, manage, fromReceipt };
+  return { read, resolve, manage, fromReceipt, prepareMint, openReference };
 }

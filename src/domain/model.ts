@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS: PlanSettings = {
   pump: 'Community pump 01', location: 'Bharatpur, Rajasthan', start: WINDOW_START, end: WINDOW_END,
 };
 
-export type Plot = PlotInput & { id: string };
+export type Plot = PlotInput & { id: string; deferredTo?: string };
 export type Outage = OutageInput & { id: string; resolved?: boolean };
 export interface Slot { start: number; end: number }
 export interface Booking extends Slot { plotId: string }
@@ -29,6 +29,7 @@ export interface Plan {
   plots: Plot[];
   outages: Outage[];
   completed: Booking[];
+  locked?: Booking[];
   activity: Activity[];
 }
 

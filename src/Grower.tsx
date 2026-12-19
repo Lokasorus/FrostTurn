@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarClock, CircleAlert, CircleCheck, Download, Droplets, MapPin, Phone, RefreshCw, ZapOff } from 'lucide-react';
-import { ApiError, api } from './client';
+import { ApiError, api, growerWorkflow, type LiveTicket } from './client';
 import { calendarEvent, download } from './downloads';
 import { GrowerAudio } from './GrowerAudio';
 import { OfflineStatus } from './OfflineStatus';
 import { growerReason, whatsApp, type Language } from './domain/grower-text';
 import { clockText, dateText, SAMPLE_DATE, type GrowerView } from './domain/model';
+import { TicketActions } from './TicketActions';
+import { useLiveSync } from './hooks/useLiveSync';
+import { LiveStatus } from './LiveStatus';
 
 const translations = {
   en: {
@@ -22,6 +25,7 @@ const translations = {
     keep: 'Keep my rescheduled turn', defer: 'Request deferral to tomorrow', swap: 'Ask to discuss a swap',
     required: 'Needed', available: 'Available', minute: 'min',
     preview: 'Sample grower ticket', previewHelp: 'For your own turn, open the private link or scan the QR code from your pump operator.',
+    urgent: 'Urgent? You can also call or message your operator directly.', message: 'Message operator', deferred: 'Moved to tomorrow',
   },
   hi: {
     title: 'पंप पर आपकी बारी', location: 'सामुदायिक पंप 01, भरतपुर', loading: 'आपकी बारी की जानकारी आ रही है…',
@@ -37,6 +41,7 @@ const translations = {
     keep: 'मैं बदली हुई बारी रखूँगा', defer: 'बारी कल करने का अनुरोध', swap: 'बारी बदलने पर बात करें',
     required: 'ज़रूरत', available: 'उपलब्ध', minute: 'मिनट',
     preview: 'किसान की पर्ची का उदाहरण', previewHelp: 'अपनी बारी देखने के लिए पंप संचालक का भेजा लिंक खोलें या क्यूआर कोड स्कैन करें।',
+    urgent: 'जल्दी है? संचालक को फ़ोन या संदेश भी भेज सकते हैं।', message: 'संचालक को संदेश भेजें', deferred: 'बारी कल कर दी गई है',
   },
 };
 
@@ -56,6 +61,8 @@ export function Grower({ shareToken, preview }: { shareToken: string; preview?: 
   const [changed, setChanged] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState(false);
   const [isLoading, setLoading] = useState(Boolean(shareToken));
+  const [live, setLive] = useState<LiveTicket>();
+  const [invalid, setInvalid] = useState(false);
   const t = translations[language];
 
   const refresh = useCallback(async () => {
@@ -84,10 +91,31 @@ export function Grower({ shareToken, preview }: { shareToken: string; preview?: 
       if ((failure instanceof ApiError && [401, 404].includes(failure.status)) || (latest.current?.view.linkExpiresAt ?? Infinity) <= Date.now() / 1000) {
         latest.current = null;
         setView(null);
+        setLive(undefined);
+        setInvalid(true);
       } else if (latest.current) setSaved(true);
       setError(true);
     } finally { refreshing.current = false; setLoading(false); }
   }, [shareToken]);
+
+  const sync = useLiveSync(Boolean(shareToken && !invalid), (since) => growerWorkflow.ticket(shareToken!, since), (result) => {
+    if (result.ticket) {
+      const changed = latest.current?.view.updatedAt !== result.ticket.updatedAt;
+      // Keep the offline writer on the read-only ticket endpoint.
+      if (changed) void refresh();
+      setLive(result.ticket);
+      setView(result.ticket);
+      setSaved(false);
+    }
+  }, (failure) => {
+    if (failure instanceof ApiError && failure.status === 404) {
+      setInvalid(true);
+      setLive(undefined);
+      void refresh();
+      return true;
+    }
+    return false;
+  });
 
   useEffect(() => {
     if (!shareToken) return;
@@ -106,7 +134,7 @@ export function Grower({ shareToken, preview }: { shareToken: string; preview?: 
   }, [language]);
 
   const Icon = view?.completed ? CircleCheck : view?.booking ? CalendarClock : CircleAlert;
-  const state = view?.completed ? t.done : view?.booking ? view.change === 'SHIFTED' ? t.shifted : t.ready : t.wait;
+  const state = live?.deferredTo ? t.deferred : view?.completed ? t.done : view?.booking ? view.change === 'SHIFTED' ? t.shifted : t.ready : t.wait;
   const phone = view?.operatorPhone && /^\+[1-9]\d{7,14}$/.test(view.operatorPhone) ? view.operatorPhone : undefined;
   const localizedTime = (value: string) => new Intl.DateTimeFormat(language === 'hi' ? 'hi-IN' : 'en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(value));
   const chooseLanguage = (choice: Language) => { setLanguage(choice); setSelectedLanguage(true); };
@@ -124,6 +152,7 @@ export function Grower({ shareToken, preview }: { shareToken: string; preview?: 
       {isLoading && view && <p role="status">{t.loading}</p>}
       {error && !view && <p role="alert" className="error-banner">{t.unavailable}</p>}
       {shareToken && <OfflineStatus language={language} />}
+      {shareToken && !invalid && <LiveStatus sync={sync} hindi={language === 'hi'} />}
       {view && <section className={`grower-ticket ${view.booking ? '' : 'grower-ticket-wait'}`} aria-live="polite">
         <div className="grower-status"><Icon size={21} />{state}</div>
         <h2>{view.plot.name}</h2>
@@ -140,14 +169,16 @@ export function Grower({ shareToken, preview }: { shareToken: string; preview?: 
         <dl><div><dt>{t.crop}</dt><dd>{language === 'hi' ? hindiCrops[view.plot.crop] ?? view.plot.crop : view.plot.crop}</dd></div><div><dt>{t.deadline}</dt><dd>{clockText(view.plot.deadline)}</dd></div><div><dt>{t.minutes}</dt><dd>{view.plot.minutes} {t.minute}</dd></div></dl>
         {checkedAt && <p className="ticket-sync">{saved && <strong>{t.saved} · </strong>}{t.synced} <time dateTime={checkedAt}>{localizedTime(checkedAt)} IST</time></p>}
       </section>}
+      {shareToken && live && !invalid && <TicketActions key={`${shareToken}-${live.booking?.start}-${live.booking?.end}`} token={shareToken} view={live} hindi={language === 'hi'} offline={saved || sync.status === 'offline'} changed={sync.refresh} />}
       {shareToken && <div className="grower-actions">
         {view && <GrowerAudio key={`${language}-${view.updatedAt}`} token={shareToken} view={view} language={language} />}
         {view?.booking && !view.completed && <button className="button secondary" onClick={() => { const contents = calendarEvent(view, language); if (contents) download(`frostturn-${view.date}.ics`, contents, 'text/calendar;charset=utf-8'); }}><Download size={17} />{t.reminder}</button>}
         <button className="button secondary" disabled={isLoading} onClick={() => void refresh()}><RefreshCw size={17} />{error ? t.retry : t.refresh}</button>
       </div>}
       {view && phone && <section className="grower-contact" aria-label={t.contact}>
+        <p>{t.urgent}</p>
         <a className="button secondary" href={`tel:${phone}`}><Phone size={17} />{t.call}</a>
-        {[t.keep, t.defer, t.swap].map((choice, index) => index === 0 && !view.booking ? null : <a className="button secondary" key={choice} href={whatsApp(phone, `${choice} · ${view.plot.name} · ${view.date ?? ''}`)} target="_blank" rel="noreferrer">{choice}</a>)}
+        <a className="button secondary" href={whatsApp(phone, `${view.plot.name} · ${view.date ?? ''}`)} target="_blank" rel="noreferrer">{t.message}</a>
       </section>}
       {view && !view.pump && <p className="grower-note">{t.sample}</p>}
     </div>
