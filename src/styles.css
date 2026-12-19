@@ -149,6 +149,12 @@ p { line-height: 1.55; }
 .sign-in-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 25px; }
 .sign-in-field { min-height: clamp(180px, 24vw, 320px); border-radius: 13px 13px 0 0; background: var(--deep) url('/mustard-field.webp') center 55% / cover no-repeat; }
 .sample-link { display: inline-flex; min-height: 44px; align-items: center; gap: 7px; margin-top: 10px; color: var(--green); font-size: 13px; font-weight: 800; text-underline-offset: 3px; }
+.grower-entry { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--border); }
+.grower-entry h2 { margin: 0; font-size: 18px; }
+.sign-in-content .grower-entry p { margin: 5px 0 0; }
+.grower-entry .sample-link { margin-top: 3px; }
+.operator-onboarding-help { color: var(--muted); margin: 0 0 12px; }
+.operator-onboarding-help a { color: var(--green); font-weight: 800; text-underline-offset: 3px; }
 .sample-comparison { padding: 16px; color: var(--text); background: white; border: 1px solid var(--border); border-radius: 12px; }
 .sign-in-visual .sample-comparison { border-radius: 0 0 13px 13px; }
 .sample-comparison header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }

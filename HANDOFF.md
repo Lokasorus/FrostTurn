@@ -31,6 +31,8 @@ Flagship Phase 4 adds AWS backups, dashboard and alarms, safe request logs, X-Ra
 
 FrostTurn gives each signed-in operator a persistent workspace for creating and reopening daily shared-pump schedules. Operators set pump hours, edit requests, and report outages. A grower opens a read-only link for their own plot and date in Hindi or English. The link shows the missed turn and the recorded outage with estimated restoration. The grower decides what to do next.
 
+The home page names the operator sign-in and links growers to the read-only guide and example at `/sample?view=grower`. Real growers open the individual link or QR code sent by their pump operator. They do not need an operator account or shed profile.
+
 - Use operator-supplied deadlines and pump durations. Each schedule covers one pump and date, with 15-minute slots and at most 14 requests. The public sample workspace uses fictional data. Treat local operating assumptions as unverified until a local operator confirms them.
 - Keep the UI usable on phones and visually consistent with `DESIGN.md`. The participant asked to use Impeccable, UI UX Pro Max, and Frontend Design. `DESIGN.md` records the resulting design decisions so they carry over if those skills are unavailable to the new session.
 - Keep the user’s actual product decisions in `PRODUCT.md` and the required AI credit as a single line in the README and submission writeup. Keep real authorship and dated Git history. Scheduled checkpoints are for substantive work and verification.

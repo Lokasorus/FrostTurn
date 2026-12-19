@@ -3,11 +3,21 @@ import { ArrowRight, Droplets, ZapOff } from 'lucide-react';
 import { PanelDialog } from './Dialogs';
 import { Timeline, type Strategy } from './Timeline';
 import { applyCommand, samplePlan, viewPlan } from './domain/plan';
-import { clockText, type Plot, type PlanView } from './domain/model';
+import { clockText, DEFAULT_SETTINGS, type Plot, type PlanView } from './domain/model';
+import { Grower } from './Grower';
 
 const initial = samplePlan();
 const baseline = viewPlan(initial);
 const withOutage = viewPlan(applyCommand(initial, { type: 'outage', outage: { start: 1035, end: 1110, reason: 'Power cut' } }, 'sample-outage', '2026-12-18T11:45:00.000Z'));
+
+export function SampleGrower() {
+  const plot = withOutage.plots.find(({ id }) => id === withOutage.optimized.waiting[0]) ?? withOutage.plots[0];
+  const booking = withOutage.optimized.bookings.find(({ plotId }) => plotId === plot.id) ?? null;
+  return <Grower preview={{ plot, booking, date: withOutage.date, pump: DEFAULT_SETTINGS.pump,
+    location: DEFAULT_SETTINGS.location, completed: false, updatedAt: withOutage.activity[0]?.at ?? null,
+    reason: withOutage.reasons?.[plot.id], outages: withOutage.outages,
+  }} />;
+}
 
 export function CompareSample({ plan = withOutage }: { plan?: PlanView }) {
   const [hindi, setHindi] = useState(false);

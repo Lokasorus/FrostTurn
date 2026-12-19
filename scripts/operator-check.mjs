@@ -9,7 +9,7 @@ try {
   const later = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
   const plotName = `East Plot ${Date.now().toString().slice(-5)}`;
   await page.goto(base);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Operator sign in', exact: true }).click();
   if (process.env.FROSTTURN_OPERATOR_EMAIL) {
     const form = page.getByRole('dialog', { name: 'Sign in' });
     await form.getByRole('textbox', { name: 'Email' }).fill(process.env.FROSTTURN_OPERATOR_EMAIL);
@@ -88,7 +88,7 @@ try {
   await page.getByRole('button', { name: new RegExp(plotName) }).waitFor();
   await page.reload();
   if (process.env.FROSTTURN_OPERATOR_EMAIL) {
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('button', { name: 'Operator sign in', exact: true }).click();
     const form = page.getByRole('dialog', { name: 'Sign in' });
     await form.getByRole('textbox', { name: 'Email' }).fill(process.env.FROSTTURN_OPERATOR_EMAIL);
     await form.getByLabel('Password', { exact: true }).fill(process.env.FROSTTURN_OPERATOR_PASSWORD ?? '');

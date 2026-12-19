@@ -16,6 +16,20 @@ try {
     page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.method()); });
     await page.goto(base);
     await page.getByRole('heading', { name: 'Plan your shared pump turns' }).waitFor();
+    const growerLink = page.getByRole('link', { name: 'View a sample grower ticket' });
+    await growerLink.waitFor();
+    await page.getByRole('button', { name: 'Operator sign in' }).waitFor();
+    apiRequests.length = 0;
+    await growerLink.click();
+    await page.getByRole('heading', { name: 'Sample grower ticket' }).waitFor();
+    await page.getByRole('heading', { name: 'Recorded pump outage' }).waitFor();
+    await page.getByRole('button', { name: 'हिन्दी' }).click();
+    await page.getByRole('heading', { name: 'किसान की पर्ची का उदाहरण' }).waitFor();
+    assert.equal(await page.getByLabel('Pump shed name').count(), 0);
+    assert.deepEqual(apiRequests, []);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.goto(base);
+    await page.getByRole('heading', { name: 'Plan your shared pump turns' }).waitFor();
     const sampleLink = page.getByRole('link', { name: 'Try interactive sample (read-only)' });
     if (screenshots) await page.screenshot({ path: resolve(screenshots, `landing-${width}.png`), fullPage: true });
     apiRequests.length = 0;
@@ -77,7 +91,7 @@ try {
     assert.deepEqual(operations, ['SignUp', 'ConfirmSignUp', 'ForgotPassword', 'ConfirmForgotPassword']);
   }
 
-  console.log('Passed 360px and 1440px landing, read-only sample, Hindi webfont, comparison, keyboard focus, and zero sample API requests.');
+  console.log('Passed 360px and 1440px landing, operator and grower samples, Hindi webfont, keyboard focus, and zero sample API requests.');
   if (new URL(base).hostname === '127.0.0.1' || new URL(base).hostname === 'localhost') console.log('Passed sign-up, email verification and recovery with mocked Cognito transport.');
 } finally {
   await browser.close();

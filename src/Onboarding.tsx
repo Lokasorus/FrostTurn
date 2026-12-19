@@ -57,6 +57,7 @@ export function Onboarding({ name, busy, error, save, signOut }: { name: string;
     <section className="panel onboarding-panel" aria-labelledby="onboarding-title">
       <p className="step-label">Step {step} of 3</p>
       <h1 id="onboarding-title">{['Set up your pump shed', 'Add your first pump', 'Add your first plots'][step - 1]}</h1>
+      {step === 1 && <p className="operator-onboarding-help">This setup is for pump operators. If you’re a grower, open the link or QR code your operator shared, or <a href="/sample?view=grower">view a sample grower ticket</a>.</p>}
       {(issue || error) && <p className="error-banner" role="alert">{issue || error}</p>}
       {step === 1 && <form className="dialog-form" onSubmit={(event) => { event.preventDefault(); try { setProfile(readProfile(event.currentTarget)); setStep(2); setIssue(''); } catch { setIssue('Check the phone number and try again.'); } }}>
         <ProfileFields profile={profile} /><button className="button primary">Continue</button>

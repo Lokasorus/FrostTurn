@@ -6,7 +6,7 @@ import { useOperatorSession, type OperatorSession } from './auth/operator-sessio
 import { operatorApi, type WorkspaceProfile } from './client';
 import { Grower } from './Grower';
 import { Onboarding } from './Onboarding';
-import { Sample } from './Sample';
+import { Sample, SampleGrower } from './Sample';
 import { SignIn } from './SignIn';
 import { todayInIndia } from './domain/model';
 import { operatorDate, type OperatorWorkspace } from './domain/validation';
@@ -26,7 +26,7 @@ function currentGrowerLink() {
 
 function FrostTurn() {
   const shareToken = useSyncExternalStore(subscribeToLinkChange, currentGrowerLink);
-  if (location.pathname === '/sample') return <Sample />;
+  if (location.pathname === '/sample') return new URLSearchParams(location.search).get('view') === 'grower' ? <SampleGrower /> : <Sample />;
   return shareToken === null ? <Workspace /> : <Grower key={shareToken} shareToken={shareToken} />;
 }
 

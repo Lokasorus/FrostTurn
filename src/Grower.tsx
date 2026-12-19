@@ -21,6 +21,7 @@ const translations = {
     call: 'Call operator', reminder: 'Download calendar reminder', contact: 'Contact your operator',
     keep: 'Keep my rescheduled turn', defer: 'Request deferral to tomorrow', swap: 'Ask to discuss a swap',
     required: 'Needed', available: 'Available', minute: 'min',
+    preview: 'Sample grower ticket', previewHelp: 'For your own turn, open the private link or scan the QR code from your pump operator.',
   },
   hi: {
     title: 'पंप पर आपकी बारी', location: 'सामुदायिक पंप 01, भरतपुर', loading: 'आपकी बारी की जानकारी आ रही है…',
@@ -35,29 +36,30 @@ const translations = {
     call: 'संचालक को फ़ोन करें', reminder: 'कैलेंडर रिमाइंडर डाउनलोड करें', contact: 'संचालक से संपर्क करें',
     keep: 'मैं बदली हुई बारी रखूँगा', defer: 'बारी कल करने का अनुरोध', swap: 'बारी बदलने पर बात करें',
     required: 'ज़रूरत', available: 'उपलब्ध', minute: 'मिनट',
+    preview: 'किसान की पर्ची का उदाहरण', previewHelp: 'अपनी बारी देखने के लिए पंप संचालक का भेजा लिंक खोलें या क्यूआर कोड स्कैन करें।',
   },
 };
 
 const hindiCrops: Record<string, string> = { Mustard: 'सरसों', Chickpea: 'चना', Peas: 'मटर', 'Rabi onion': 'रबी प्याज़', Cabbage: 'पत्ता गोभी' };
 const requestedLanguage = () => new URLSearchParams(location.search).get('lang');
 
-export function Grower({ shareToken }: { shareToken: string }) {
+export function Grower({ shareToken, preview }: { shareToken: string; preview?: never } | { shareToken?: never; preview: GrowerView }) {
   const [language, setLanguage] = useState<Language>(() => {
     const requested = requestedLanguage();
     return requested === 'hi' || requested === 'en' ? requested : navigator.language.startsWith('hi') ? 'hi' : 'en';
   });
-  const [view, setView] = useState<GrowerView | null>(null);
+  const [view, setView] = useState<GrowerView | null>(preview ?? null);
   const latest = useRef<{ view: GrowerView; checkedAt: string } | null>(null);
   const refreshing = useRef(false);
   const [error, setError] = useState(false);
   const [saved, setSaved] = useState(false);
   const [changed, setChanged] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState(false);
-  const [isLoading, setLoading] = useState(true);
+  const [isLoading, setLoading] = useState(Boolean(shareToken));
   const t = translations[language];
 
   const refresh = useCallback(async () => {
-    if (refreshing.current) return;
+    if (!shareToken || refreshing.current) return;
     refreshing.current = true;
     setLoading(true);
     setError(false);
@@ -88,11 +90,12 @@ export function Grower({ shareToken }: { shareToken: string }) {
   }, [shareToken]);
 
   useEffect(() => {
+    if (!shareToken) return;
     const reconnect = () => void refresh();
     reconnect();
     window.addEventListener('online', reconnect);
     return () => window.removeEventListener('online', reconnect);
-  }, [refresh]);
+  }, [refresh, shareToken]);
   useEffect(() => {
     if (!selectedLanguage && !requestedLanguage() && view?.preferredLanguage) setLanguage(view.preferredLanguage);
   }, [selectedLanguage, view?.preferredLanguage]);
@@ -114,12 +117,13 @@ export function Grower({ shareToken }: { shareToken: string }) {
       <div className="language" aria-label="Language"><button aria-pressed={language === 'en'} onClick={() => chooseLanguage('en')}>English</button><button lang="hi" aria-pressed={language === 'hi'} onClick={() => chooseLanguage('hi')}>हिन्दी</button></div>
     </header>
     <div className="grower-content">
-      <h1>{t.title}</h1>
+      <h1>{preview ? t.preview : t.title}</h1>
+      {preview && <p className="operator-onboarding-help">{t.previewHelp}</p>}
       {view && <p className="grower-location"><MapPin size={17} />{view.location ? `${view.pump}, ${view.location}` : t.location}</p>}
       {isLoading && !view && <p role="status">{t.loading}</p>}
       {isLoading && view && <p role="status">{t.loading}</p>}
       {error && !view && <p role="alert" className="error-banner">{t.unavailable}</p>}
-      <OfflineStatus language={language} />
+      {shareToken && <OfflineStatus language={language} />}
       {view && <section className={`grower-ticket ${view.booking ? '' : 'grower-ticket-wait'}`} aria-live="polite">
         <div className="grower-status"><Icon size={21} />{state}</div>
         <h2>{view.plot.name}</h2>
@@ -134,13 +138,13 @@ export function Grower({ shareToken }: { shareToken: string }) {
             <li key={`${start}-${index}`}><bdi>{clockText(start)}–{clockText(end)}</bdi> <span>{t.timeZone}</span><p>{resolved ? t.restored : `${t.outageEnd} ${clockText(expectedRestore)}`}</p></li>)}</ul>
         </section>}
         <dl><div><dt>{t.crop}</dt><dd>{language === 'hi' ? hindiCrops[view.plot.crop] ?? view.plot.crop : view.plot.crop}</dd></div><div><dt>{t.deadline}</dt><dd>{clockText(view.plot.deadline)}</dd></div><div><dt>{t.minutes}</dt><dd>{view.plot.minutes} {t.minute}</dd></div></dl>
-        <p className="ticket-sync">{saved && <strong>{t.saved} · </strong>}{checkedAt && <>{t.synced} <time dateTime={checkedAt}>{localizedTime(checkedAt)} IST</time></>}</p>
+        {checkedAt && <p className="ticket-sync">{saved && <strong>{t.saved} · </strong>}{t.synced} <time dateTime={checkedAt}>{localizedTime(checkedAt)} IST</time></p>}
       </section>}
-      <div className="grower-actions">
+      {shareToken && <div className="grower-actions">
         {view && <GrowerAudio key={`${language}-${view.updatedAt}`} token={shareToken} view={view} language={language} />}
         {view?.booking && !view.completed && <button className="button secondary" onClick={() => { const contents = calendarEvent(view, language); if (contents) download(`frostturn-${view.date}.ics`, contents, 'text/calendar;charset=utf-8'); }}><Download size={17} />{t.reminder}</button>}
         <button className="button secondary" disabled={isLoading} onClick={() => void refresh()}><RefreshCw size={17} />{error ? t.retry : t.refresh}</button>
-      </div>
+      </div>}
       {view && phone && <section className="grower-contact" aria-label={t.contact}>
         <a className="button secondary" href={`tel:${phone}`}><Phone size={17} />{t.call}</a>
         {[t.keep, t.defer, t.swap].map((choice, index) => index === 0 && !view.booking ? null : <a className="button secondary" key={choice} href={whatsApp(phone, `${choice} · ${view.plot.name} · ${view.date ?? ''}`)} target="_blank" rel="noreferrer">{choice}</a>)}

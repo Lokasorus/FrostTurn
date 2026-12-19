@@ -17,11 +17,16 @@ export function SignIn({ session }: { session: OperatorSession }) {
             if (import.meta.env.DEV && session.local) session.startLocal?.();
             else setEntry('signin');
           }}>
-            {session.pending ? 'Loading sign-in…' : 'Sign in'}<ArrowRight size={17} />
+            {session.pending ? 'Loading sign-in…' : 'Operator sign in'}<ArrowRight size={17} />
           </button>
           {session.client && <button className="button secondary" onClick={() => setEntry('signup')}>Create operator account</button>}
         </div>
         <a className="sample-link" href="/sample">Try interactive sample (read-only)<ArrowRight size={15} /></a>
+        <div className="grower-entry">
+          <h2>For farmers and growers</h2>
+          <p>Open the link or scan the QR code shared by your pump operator to see your turn.</p>
+          <a className="sample-link" href="/sample?view=grower">View a sample grower ticket<ArrowRight size={15} /></a>
+        </div>
         {session.error && <p className="error-banner" role="alert">{session.error}</p>}
       </section>
       <div className="sign-in-visual"><div className="sign-in-field" aria-hidden="true" /><CompareSample /></div>
