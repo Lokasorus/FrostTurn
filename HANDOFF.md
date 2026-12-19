@@ -1,6 +1,6 @@
 # Continue FrostTurn
 
-Open the existing project folder in Codex. Start with this file, `PRODUCT.md`, and `docs/release.md`. The working branch is `feat/flagship-v1`. To use the portable archive on another computer, extract `FrostTurn-handoff.zip` and run the following from the extracted directory.
+Open the existing project folder in Codex. Start with this file, `PRODUCT.md`, and `docs/release.md`. The live release is on `main`. To use the portable archive on another computer, extract `FrostTurn-handoff.zip` and run the following from the extracted directory.
 
 ```sh
 git clone FrostTurn.bundle FrostTurn
@@ -26,8 +26,10 @@ If you plan to push from the bundle clone, repoint `origin` to the project repos
 | Test suite | 35 tests across 12 files with DynamoDB Local enabled, including atomic approve and mint, queue cap, expiry, isolation, withdrawal, deferral rollback, and swap constraints. |
 | Browser | Five layout sizes and a mocked Cognito transport. Verified isolated operator, compiled offline ticket, and dual-window Hindi intake, live approval, outage, and deferral. A waiting plot took the freed 11:00 IST turn. |
 | Print | One A4 page with 14 Hindi plots, 14 QR codes, an active outage, and notes and signature lines. |
-| Build and AWS | Production build and CDK synthesis passed. The production build rejects an enabled bypass flag. The local console asset package and resource comparison are ready for the actual Mumbai change set. |
-| Live | The public AWS URL serves the previous release. Real email verification, Kajal playback, KMS behavior, and post-release AWS metrics need the approved update. |
+| Build and AWS | Production build and CDK synthesis passed. The production build rejects an enabled bypass flag. CloudFormation completed the `FrostTurnDemo` update in Mumbai on December 19, 2026. The change set reported no replacement of the DynamoDB table, Cognito user pool, or Cognito app client. |
+| Live | Health and the Hindi grower UI responded. The participant confirmed receipt of a real Cognito email code and exercised Hindi intake, approval, outage, deferral, and ticket audio. An airplane-mode reload showed the deferred date and the offline badge. |
+
+[Open the live Mumbai site](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/)
 
 ## Where to work
 
@@ -42,10 +44,9 @@ If you plan to push from the bundle clone, repoint `origin` to the project repos
 | `infra/stack.ts`, `docs/aws.md`, `docs/release.md` | AWS resources, operations, exact update command and smoke checklist. |
 | `scripts/inbox-check.mjs`, `scripts/grower-check.mjs`, `scripts/browser-check.mjs` | Dual-window workflow, offline bundle, responsive layout and auth checks. |
 
-## Go live
+## Continue after release
 
-1. With explicit AWS approval, use the existing console session or temporary `frostturn` CLI profile for Mumbai. Follow the exact packaging, S3 upload, and `UPDATE` change-set commands in `docs/release.md`. Keep the previous template and assets. Stop before executing a change set with a destructive resource change.
-2. Execute the reviewed change set and complete the five-minute device checklist in `docs/release.md`. Verify the existing operator can still open a saved schedule. Exercise real Cognito, KMS-backed ticket reveal, live Hindi deferral, Kajal, and offline reload on the updated URL.
-3. Record the under-three-minute walkthrough from `docs/demo.md`, prepare the submission text from `docs/submission.md`, and get approval before uploading or submitting. The participant's target is **Dec 20, 2026 at 3:00 PM IST**.
+1. Use `docs/demo.md` to record the under-three-minute walkthrough and `docs/submission.md` for the writeup. Get approval before uploading or submitting. The participant's target is **Dec 20, 2026 at 3:00 PM IST**.
+2. For a future approved deployment, update the existing `FrostTurnDemo` stack with the change-set procedure in `docs/release.md`. Keep the previous template and assets, and repeat the five-minute device check after the update.
 
 Refresh the portable archive after a clean commit with `pwsh -File scripts/export-handoff.ps1`. The output is `FrostTurn-handoff.zip` beside the repository. The bundle carries committed source and history.

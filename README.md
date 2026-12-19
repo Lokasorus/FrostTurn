@@ -4,7 +4,7 @@ FrostTurn schedules shared irrigation pumps around crop deadlines. Operators man
 
 [Open FrostTurn on AWS](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/)
 
-The public AWS site runs the previous release. On `feat/flagship-v1`, growers open their pump's intake link or QR to send a request. Their private receipt updates when the operator replies. After approval, the grower can open a private turn ticket, confirm the slot, or request a deferral, swap, or callback. The ticket includes outage and restoration details, a calendar reminder, audio, and a saved offline copy. These changes will appear on the public URL after the approved Mumbai update. [Release review](docs/release.md)
+FrostTurn runs on AWS in Mumbai (`ap-south-1`). Growers open their pump's intake link or QR to send a request. Their private receipt updates when the operator replies. After approval, the grower can open a private turn ticket, confirm the slot, or request a deferral, swap, or callback. The ticket includes outage and restoration details, a calendar reminder, bilingual audio, and a saved offline copy. [Release runbook](docs/release.md)
 
 ## Run it locally
 
