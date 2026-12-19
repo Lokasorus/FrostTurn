@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Check, Clipboard, ExternalLink, Pencil, Trash2, X, ZapOff } from 'lucide-react';
+import { Check, Pencil, Trash2, X, ZapOff } from 'lucide-react';
 import { DEFAULT_SETTINGS, SLOT_MINUTES, clockText, type Command, type Outage, type PlanSettings, type PlanView, type Plot, type Slot } from './domain/model';
 import type { DirectoryPlot } from './domain/workspace';
+import { ShareTools, type LinkAction, type LinkInfo } from './ShareTools';
 
 export function PanelDialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -99,10 +100,7 @@ export function SettingsForm({ settings, initialLocation, action, busy, submit }
   </form>;
 }
 
-export function PlotDetails({ plan, plot, busy, submit, share, edit, fairness }: { plan: PlanView; plot: Plot; busy: boolean; submit: (command: Command) => void; share: () => Promise<string | null>; edit: () => void; fairness?: { missedYesterday: boolean; missedLast7Days: number } }) {
-  const [link, setLink] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [sharing, setSharing] = useState(false);
+export function PlotDetails({ plan, plot, busy, submit, share, info, language, edit, fairness }: { plan: PlanView; plot: Plot; busy: boolean; submit: (command: Command) => void; share: (action: LinkAction) => Promise<string | null>; info: () => Promise<LinkInfo>; language: 'en' | 'hi'; edit: () => void; fairness?: { missedYesterday: boolean; missedLast7Days: number } }) {
   const [removing, setRemoving] = useState(false);
   const booking = plan.optimized.bookings.find((entry) => entry.plotId === plot.id);
   const completed = plan.completed.some((entry) => entry.plotId === plot.id);
@@ -113,10 +111,10 @@ export function PlotDetails({ plan, plot, busy, submit, share, edit, fairness }:
     <p>{booking ? 'Share the latest turn with this grower. The link shows only this plot.' : 'Share the missed turn and recorded outage so the grower can decide what to do.'}</p>
     {!canShare && <p className="step-label">Publish the schedule before creating a grower link.</p>}
     {fairness && <p className="step-label">{fairness.missedYesterday ? 'Missed yesterday. ' : ''}Missed {fairness.missedLast7Days} turn{fairness.missedLast7Days === 1 ? '' : 's'} in the past 7 days on this pump.</p>}
-    <div className="detail-actions"><button className="button primary" disabled={busy || sharing || !canShare} onClick={async () => { setSharing(true); const url = await share(); if (url) setLink(url); setSharing(false); }}><ExternalLink size={16} />{sharing ? 'Creating link…' : 'Create grower link'}</button>
+    {plan.date && (canShare || plan.publishedVersion) && <ShareTools plot={plot} language={language} manage={share} info={info} />}
+    <div className="detail-actions">
       {booking && !completed && !closed && <button className="button secondary" disabled={busy || !canShare} onClick={() => submit({ type: 'complete', id: plot.id })}><Check size={17} />Mark complete</button>}
       {!completed && !closed && <button className="button secondary" disabled={busy} onClick={edit}><Pencil size={16} />Edit request</button>}
       {!completed && !closed && <button className="button text-button danger" disabled={busy} onClick={() => { if (removing) submit({ type: 'remove', id: plot.id }); else setRemoving(true); }}><Trash2 size={17} />{removing ? 'Confirm removal' : 'Remove request'}</button>}</div>
-    {link && <div className="share-result"><label htmlFor="grower-link">Grower link</label><input id="grower-link" readOnly value={link} onFocus={(event) => event.currentTarget.select()} /><div><button className="button secondary" onClick={async () => { try { await navigator.clipboard.writeText(link); setCopied(true); } catch { const input = document.getElementById('grower-link') as HTMLInputElement | null; input?.focus(); input?.select(); } }}><Clipboard size={16} />{copied ? 'Copied' : 'Copy link'}</button><a className="button text-button" href={link} target="_blank" rel="noreferrer">Open grower view<ExternalLink size={15} /></a></div></div>}
   </>;
 }

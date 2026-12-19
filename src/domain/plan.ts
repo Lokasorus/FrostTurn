@@ -40,6 +40,7 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
   let message: string;
   switch (command.type) {
     case 'outage':
+    case 'publish-outage':
     case 'edit-outage': {
       const editing = command.type === 'edit-outage';
       if (editing && !plan.outages.some((slot) => slot.id === command.id && !slot.resolved)) throw new PlanError('The outage is unavailable or already resolved.');
@@ -49,6 +50,11 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
       if (plan.completed.some((slot) => overlaps(slot, command.outage))) throw new PlanError('An outage cannot cover a completed turn.');
       next.outages = [...otherOutages, { ...command.outage, id: editing ? command.id : id }].sort((a, b) => a.start - b.start);
       message = `Outage ${editing ? 'updated' : 'recorded'} for ${clockText(command.outage.start)}–${clockText(command.outage.end)}`;
+      if (command.type === 'publish-outage') {
+        next.status = 'OUTAGE_ACTIVE';
+        next.publishedVersion = next.version;
+        message = `Outage published for ${clockText(command.outage.start)}–${clockText(command.outage.end)}`;
+      }
       break;
     }
     case 'resolve-outage': {

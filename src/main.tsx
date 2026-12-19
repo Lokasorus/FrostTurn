@@ -12,6 +12,7 @@ import { todayInIndia } from './domain/model';
 import { operatorDate, type OperatorWorkspace } from './domain/validation';
 import { FIRST_PUMP_ID, type Pump } from './domain/workspace';
 import { PumpManager } from './FieldTools';
+import { ErrorBoundary } from './ErrorBoundary';
 import './styles.css';
 
 function subscribeToLinkChange(listener: () => void) {
@@ -125,4 +126,4 @@ function SignedIn({ session, token }: { session: OperatorSession; token: string 
   </>;
 }
 
-createRoot(document.getElementById('root')!).render(<FrostTurn />);
+createRoot(document.getElementById('root')!).render(<ErrorBoundary><FrostTurn /></ErrorBoundary>);

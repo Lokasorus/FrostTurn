@@ -1,6 +1,7 @@
-import type { PlanView } from '../src/domain/model';
+import type { PlanView, Slot } from '../src/domain/model';
 import type { OperatorWorkspace } from '../src/domain/validation';
 import type { AuditEntry, DirectoryPlot, Pump } from '../src/domain/workspace';
+import type { SealedLink } from './link-crypto';
 
 export const OPERATOR_DATE_INDEX = 'OperatorDates';
 
@@ -9,6 +10,7 @@ export interface PlanRecord {
   plan: PlanView;
   operator?: string;
   published?: PlanView;
+  previousTurns?: Record<string, Slot | null>;
   publishing?: true;
   expiresAt?: number;
 }
@@ -18,6 +20,7 @@ export interface ShareRecord {
   planKey: string;
   plotId: string;
   expiresAt: number;
+  linkVersion?: number;
 }
 
 export interface ProfileRecord {
@@ -32,7 +35,8 @@ export type PumpRecord = Indexed & { kind: 'pump'; version: number; pump: Pump }
 export type DirectoryRecord = Indexed & { kind: 'directory'; version: number; plot: DirectoryPlot };
 export type AuditRecord = Indexed & { kind: 'audit'; entry: AuditEntry };
 export type OperationRecord = { kind: 'operation'; hash: string; status: number; response: object; expiresAt: number };
-export type RecordValue = PlanRecord | ShareRecord | ProfileRecord | PumpRecord | DirectoryRecord | AuditRecord | OperationRecord;
+export type LinkRecord = { kind: 'link'; version: number; tokenHash?: string; sealed?: SealedLink; linkExpiresAt: number; expiresAt: number };
+export type RecordValue = PlanRecord | ShareRecord | ProfileRecord | PumpRecord | DirectoryRecord | AuditRecord | OperationRecord | LinkRecord;
 export type IndexKey = { pk: string; operator: string; scheduledDate: string };
 export type PendingWrite = { key: string; record: RecordValue; version?: number };
 

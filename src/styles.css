@@ -66,6 +66,47 @@ p { line-height: 1.55; }
 .conflict-banner { align-items: flex-start; flex-wrap: wrap; }
 .outage-actions { display: flex; flex-wrap: wrap; gap: 3px; }
 .directory .search-toolbar { padding-inline: 0; }
+.dialog:has(.what-if) { width: min(calc(100% - 24px), 690px); }
+.what-if > .button { margin-top: 12px; }
+.scenario-result { margin-block: 12px; padding: 13px; border-radius: 12px; background: var(--base); }
+.what-if-counts { display: flex; flex-wrap: wrap; gap: 10px 16px; color: var(--text); font-size: 13px; }
+.what-if-counts strong { color: var(--green); padding-left: 2px; }
+.preview-rails { display: grid; gap: 8px; margin: 12px 0; }
+.preview-rails > div { position: relative; height: 14px; background: var(--white); border: 1px solid #cedbd0; border-radius: 3px; }
+.preview-rails span { position: absolute; inset-block: 1px; background: #89b69a; border: 1px solid #53836a; border-radius: 2px; transition: left .2s ease-out, width .2s ease-out; }
+.preview-rails > div:last-child span { background: var(--green); }
+.scenario-plots { padding: 0; margin: 12px 0 0; list-style: none; }
+.scenario-plots li { display: flex; align-items: flex-start; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.scenario-plots p { font-size: 12px; }
+.scenario-status { flex: 0 0 82px; background: var(--mint); color: var(--deep); border-radius: 4px; padding: 2px 5px; text-align: center; }
+.scenario-dropped { background: var(--rust-wash); color: var(--rust); }
+.qr-panel { margin-top: 8px; padding: 8px; background: white; border-radius: 8px; }
+.grower-qr { display: block; width: min(100%, 185px); height: auto; }
+.link-confirm { align-items: flex-start; flex-wrap: wrap; margin-top: 8px; }
+.network-status, .ticket-notice { padding: 9px 11px; background: var(--mint); color: var(--deep); border-radius: 6px; font-size: 13px; font-weight: 800; }
+.network-status { margin-block: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.grower-actions, .grower-contact { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 7px; margin-top: 14px; }
+.grower-contact .button { white-space: normal; }
+.grower-audio { min-width: 0; max-width: 100%; }
+.grower-audio audio { max-width: 100%; }
+.grower-ticket { overflow-wrap: anywhere; }
+.grower-ticket .ticket-sync { margin-top: 12px; padding-top: 8px; border-top: 1px dashed #79958c; color: var(--text); font-size: 12px; }
+.ticket-reason, .ticket-notice { margin-block: 8px; }
+.run-sheet { display: none; }
+@page { size: A4; margin: 13mm; }
+@media print {
+  body:has(.run-sheet) > #root { display: none; }
+  .run-sheet { display: block; color: #000; background: #fff; font: 10pt Manrope, sans-serif; }
+  .run-sheet h1 { font-size: 21pt; }
+  .run-sheet h2 { font-size: 13pt; margin-block: 5mm 1mm; }
+  .run-sheet-outage { border: 1pt solid #000; padding: 2mm; margin-top: 3mm; }
+  .run-sheet table { width: 100%; border-collapse: collapse; }
+  .run-sheet tr, .run-sheet li { break-inside: avoid; }
+  .run-sheet td, .run-sheet th { border: .4pt solid #000; padding: 1mm 2mm; text-align: left; }
+  .run-sheet .grower-qr { width: 15mm; height: 15mm; }
+  .run-sheet li { margin: 0 0 2mm; display: flex; justify-content: space-between; }
+  .run-sheet footer { margin-top: 5mm; line-height: 2.1; }
+}
 .schedule-dates { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: -5px 0 16px; }
 .schedule-dates > span { font-size: 12px; color: var(--muted); font-weight: 800; margin-right: 4px; }
 .schedule-dates .button[aria-current] { background: var(--mint); border-color: var(--green); }

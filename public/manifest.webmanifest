@@ -1,0 +1,14 @@
+{
+  "name": "FrostTurn",
+  "short_name": "FrostTurn",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "lang": "en-IN",
+  "background_color": "#eff2ef",
+  "theme_color": "#18362b",
+  "icons": [
+    { "src": "/frostturn-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

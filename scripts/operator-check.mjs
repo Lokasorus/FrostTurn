@@ -60,6 +60,11 @@ try {
   await page.getByRole('button', { name: new RegExp(`${plotName}.*Chickpea`) }).click();
   await dialog.getByRole('button', { name: 'Create grower link' }).click();
   const link = await dialog.getByRole('textbox', { name: 'Grower link' }).inputValue();
+  await dialog.getByRole('button', { name: 'Show QR code' }).click();
+  await dialog.getByRole('img', { name: `Grower QR code for ${plotName}` }).waitFor();
+  const whatsapp = await dialog.getByRole('link', { name: 'Share via WhatsApp' }).getAttribute('href');
+  assert.equal(new URL(whatsapp).hostname, 'wa.me');
+  assert(new URL(whatsapp).searchParams.get('text').includes(link));
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
   await day.fill(later);
   await page.getByRole('heading', { name: 'No schedule for this date' }).waitFor();
@@ -81,6 +86,35 @@ try {
   await grower.getByRole('button', { name: 'हिन्दी' }).click();
   await grower.getByText('चना', { exact: true }).waitFor();
   assert.match(await grower.locator('.grower-location').innerText(), /East well, Bharatpur/);
+  await grower.getByRole('button', { name: 'English' }).click();
+  await page.getByRole('button', { name: 'Preview outage' }).click();
+  await dialog.getByLabel('Reported outage ends').selectOption('660');
+  await dialog.getByLabel('Estimated restoration').selectOption('660');
+  await dialog.getByRole('region', { name: 'Outage preview result' }).waitFor();
+  await grower.getByRole('button', { name: 'Refresh schedule' }).click();
+  assert.equal(await grower.getByRole('heading', { name: 'Recorded pump outage' }).count(), 0);
+  await dialog.getByRole('button', { name: 'Apply and publish outage' }).click();
+  await page.getByText('Outage active', { exact: true }).waitFor();
+  await grower.getByRole('button', { name: 'Refresh schedule' }).click();
+  await grower.getByRole('heading', { name: 'Recorded pump outage' }).waitFor();
+  await page.evaluate(() => { window.print = () => { document.body.dataset.testPrinted = 'yes'; }; });
+  await page.getByRole('button', { name: 'Print run sheet' }).click();
+  await dialog.getByRole('button', { name: 'Prepare and print' }).click();
+  await page.waitForFunction(() => document.body.dataset.testPrinted === 'yes');
+  await page.emulateMedia({ media: 'print' });
+  await page.locator('.run-sheet').getByRole('img', { name: `Grower QR for ${plotName}` }).waitFor();
+  await page.emulateMedia({ media: 'screen' });
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await page.getByRole('button', { name: new RegExp(plotName) }).click();
+  await dialog.getByRole('button', { name: 'Rotate link' }).click();
+  await dialog.getByRole('button', { name: 'Confirm rotation' }).click();
+  await dialog.getByText('Grower link rotated.').waitFor();
+  await grower.getByRole('button', { name: 'Refresh schedule' }).click();
+  await grower.getByText('This link is unavailable. Ask your pump operator for a new one.').waitFor();
+  await dialog.getByRole('button', { name: 'Revoke link' }).click();
+  await dialog.getByRole('button', { name: 'Confirm revocation' }).click();
+  await dialog.getByText('Grower link revoked.').waitFor();
+  await dialog.getByRole('button', { name: 'Close dialog' }).click();
   await page.getByRole('button', { name: 'Account settings' }).click();
   await dialog.getByLabel('Display name').fill('East Shed Operator');
   await dialog.getByRole('button', { name: 'Save profile' }).click();
@@ -121,7 +155,7 @@ try {
   await page.getByRole('button', { name: 'Account settings' }).click();
   await dialog.getByRole('button', { name: 'Sign out', exact: true }).click();
   await page.getByRole('heading', { name: 'Plan your shared pump turns' }).waitFor();
-  console.log('Passed sign-in, first-run CSV onboarding, separate pumps and dates, directory selection, copy previous date, publishing, Hindi grower link, audit, account settings, and sign-out.');
+  console.log('Passed onboarding, pump/date isolation, directory/copy, unpersisted outage preview and publish, QR/WhatsApp, print, link rotation/revocation, audit and account settings.');
 } finally {
   await browser.close();
 }

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { PanelDialog } from '../Dialogs';
 import { operatorApi, type WorkspaceProfile } from '../client';
 import { ProfileFields, readProfile } from '../Onboarding';
@@ -13,6 +13,11 @@ export function Account({ token, profile, setProfile, close, session }: {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [password, setPassword] = useState('');
+  const [sms, setSms] = useState('');
+
+  useEffect(() => {
+    void operatorApi(token, '').notifications().then((status) => setSms(status.smsReason)).catch(() => {});
+  }, [token]);
 
   function open(next: typeof mode) { setMode(next); setPassword(''); setError(''); setNotice(''); }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -54,6 +59,7 @@ export function Account({ token, profile, setProfile, close, session }: {
         <button className="button secondary" disabled={busy} onClick={() => void endSession(false)}>Sign out</button>
         {session.client && <button className="button text-button danger" disabled={busy} onClick={() => open('signout')}>Sign out all devices</button>}
       </div>
+      {sms && <p className="step-label">{sms}</p>}
     </>}
     {mode === 'password' && <form className="dialog-form" onSubmit={save}>
       <label>Current password<input type="password" name="current" autoComplete="current-password" required /></label>

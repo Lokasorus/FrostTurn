@@ -55,6 +55,16 @@ CDK sets `OPERATOR_POOL_ID`, `OPERATOR_CLIENT_ID`, `OPERATOR_LOGIN`, `TABLE_NAME
 
 Verify email sign-up, resend, password reset, temporary password sign-in, global sign-out, and an existing operator schedule after updating. Roll back with CloudFormation if login or persistence checks fail. Keep the previous asset ZIPs for rollback. Phase 1 adds no Lambda IAM actions. Both API Gateway and Lambda verify access-token claims. The Lambda verifier fetches public JWKS from Cognito.
 
+### Link encryption and audio
+
+The stack sets `CAPABILITY_KEY_ARN` to its retained KMS key. The Lambda role can generate and decrypt data keys with the FrostTurn encryption context. Link tokens use AES-256-GCM envelope encryption for authorized re-reveal. The public read uses a SHA-256 lookup plus the current link version. Rotate or revoke changes that version immediately for online readers.
+
+New grower links expire at midnight IST two calendar days after their schedule date. The service worker may display an older labeled copy while offline, up to the recorded expiry. The next online read purges a revoked link from the browser cache.
+
+Audio is enabled by default and can be disabled with `-c enableAudio=false`. CDK supplies `AUDIO_ENABLED`, `AUDIO_BUCKET` and `AUDIO_ORIGIN`. The Lambda role can list and read or write the `audio/` prefix and request neural synthesis in Mumbai. It generates Hindi and Indian English playback with Kajal, caches the MP3 in private S3, and returns a presigned URL valid for up to five minutes. The S3 lifecycle expires audio objects after 30 days. See [Polly neural voices and Regions](https://docs.aws.amazon.com/polly/latest/dg/neural-voices.html).
+
+The app opens WhatsApp with a prepared message. Direct SMS is disabled pending India DLT registration and the sender, provider and template configuration.
+
 ## Services
 
 | Service | What it does |

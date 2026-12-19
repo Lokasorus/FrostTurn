@@ -55,6 +55,11 @@ export interface GrowerView {
   updatedAt: string | null;
   outages: Slot[];
   reason?: SchedulingReason;
+  operatorPhone?: string;
+  preferredLanguage?: 'en' | 'hi';
+  linkExpiresAt?: number;
+  change?: 'SHIFTED' | 'RECOVERED' | 'MISSED';
+  outageDetails?: Array<Slot & { resolved: boolean; expectedRestore: number }>;
 }
 
 export type OperatorAuthConfig = { mode: 'local' } | { mode: 'cognito'; poolId: string; clientId: string; logoutUrl: string };

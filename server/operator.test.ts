@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createApi } from './api';
 import { MemoryRepository } from './repository';
+import { testLinkSealer } from './link-crypto';
 
 const settings = { pump: 'Village pump', location: 'Bharatpur', start: 600, end: 900 };
 
 function client() {
-  const api = createApi(new MemoryRepository());
+  const api = createApi(new MemoryRepository(), undefined, false, testLinkSealer());
   return (path: string, method = 'GET', actor?: string, payload?: object, shareToken?: string, extra?: Record<string, string>) => api(new Request(`http://localhost/api/${path}`, {
     method, headers: { ...extra, ...(shareToken ? { Authorization: `Bearer ${shareToken}` } : {}) }, body: payload ? JSON.stringify(payload) : undefined,
   }), actor);

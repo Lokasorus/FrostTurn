@@ -1,6 +1,7 @@
 import type { Command, GrowerView, OperatorAuthConfig, PlanSettings, PlanView } from './domain/model';
 import type { OperatorWorkspace } from './domain/validation';
 import { FIRST_PUMP_ID, type AuditEntry, type DirectoryInput, type DirectoryPlot, type Pump } from './domain/workspace';
+import type { LinkInfo } from './ShareTools';
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string, public readonly code?: string, public readonly requestId?: string, public readonly details?: { currentVersion?: number; currentSummary?: { requests: number; onTime: number }; updatedAt?: string | null; updatedBy?: string }) {
@@ -11,7 +12,7 @@ export class ApiError extends Error {
 let refreshOperator: (() => Promise<string | null>) | undefined;
 export function setOperatorRefresh(refresh: typeof refreshOperator) { refreshOperator = refresh; }
 
-async function send<T>(path: string, method: string, token?: string, body?: object, retry = true, extra?: Headers) {
+async function send<T>(path: string, method: string, token?: string, body?: object, retry = true, extra?: Headers): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' });
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (body) headers.set('Content-Type', 'application/json');
@@ -34,12 +35,26 @@ async function send<T>(path: string, method: string, token?: string, body?: obje
     const error = await response.json().catch(() => ({}));
     throw new ApiError(response.status, response.status === 429 ? 'Too many requests. Wait a moment and try again.' : error.error ?? 'Could not reach FrostTurn. Try again.', error.code, error.requestId ?? response.headers.get('x-amzn-requestid') ?? undefined, error);
   }
-  return response.json() as Promise<T>;
+  const result = await response.json() as T;
+  if (path === 'grower' && typeof result === 'object' && result) {
+    const cachedAt = response.headers.get('X-FrostTurn-Cached-At');
+    if (cachedAt) Object.assign(result, { cachedAt });
+  }
+  return result;
 }
 
 export const api = {
   config: () => send<{ auth: OperatorAuthConfig | null }>('config', 'GET'),
-  grower: (token: string) => send<GrowerView>('grower', 'GET', token),
+  async grower(token: string) {
+    for (let attempt = 0; ; attempt += 1) {
+      try { return await send<GrowerView & { cachedAt?: string }>('grower', 'GET', token); }
+      catch (failure) {
+        if (!(failure instanceof ApiError) || ![0, 502, 503, 504].includes(failure.status) || failure.code === 'OFFLINE_NO_COPY' || attempt >= 2) throw failure;
+        await new Promise((done) => window.setTimeout(done, (2 ** attempt) * 250 + Math.random() * 150));
+      }
+    }
+  },
+  audio: (token: string, language: 'en' | 'hi') => send<{ url: string }>(`grower/audio?lang=${language}`, 'GET', token),
 };
 
 export type WorkspaceProfile = { version: number; workspace: OperatorWorkspace };
@@ -53,7 +68,9 @@ export function operatorApi(token: string, date: string, pump = FIRST_PUMP_ID) {
     create: (settings: PlanSettings, useStarterPlots: boolean, copyPrevious = false) => send<{ plan: PlanView }>(url('plan'), 'PUT', token, { ...settings, useStarterPlots, copyPrevious }),
     update: (version: number, command: Command) => send<{ plan: PlanView }>(url('plan'), 'PATCH', token, { version, command }, true,
       new Headers({ 'If-Match': `"${version}"`, 'Idempotency-Key': crypto.randomUUID() })),
-    share: (plotId: string) => send<{ token: string }>(url('share'), 'POST', token, { plotId }),
+    share: (plotId: string, action: 'issue' | 'reveal' | 'rotate' | 'revoke' = 'issue') =>
+      send<{ token?: string; expiresAt?: number; active?: boolean }>(url('share'), 'POST', token, { plotId, action }),
+    linkInfo: (plotId: string) => send<LinkInfo>(`${url('share')}&${options({ plot: plotId })}`, 'GET', token),
     profile: () => send<{ profile: WorkspaceProfile | null }>('operator/profile', 'GET', token),
     saveProfile: (workspace: OperatorWorkspace, version: number) => send<{ profile: WorkspaceProfile }>('operator/profile', 'PUT', token, { workspace, version }),
     pumps: (cursor = '') => send<{ pumps: Pump[]; cursor: string | null }>(`operator/pumps${cursor ? `?${options({ cursor })}` : ''}`, 'GET', token),
@@ -66,5 +83,6 @@ export function operatorApi(token: string, date: string, pump = FIRST_PUMP_ID) {
     importDirectory: (plots: DirectoryInput[]) => send<{ plots: DirectoryPlot[] }>('operator/directory-import', 'POST', token, plots),
     fairness: () => send<{ plots: Array<{ id: string; missedYesterday: boolean; missedLast7Days: number }> }>(url('fairness'), 'GET', token),
     audit: (cursor?: string) => send<{ entries: AuditEntry[]; cursor: string | null }>(`operator/audit${cursor ? `?${options({ cursor })}` : ''}`, 'GET', token),
+    notifications: () => send<{ whatsapp: boolean; sms: boolean; smsReason: string }>('operator/notifications', 'GET', token),
   };
 }

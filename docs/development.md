@@ -33,6 +33,13 @@ To include the DynamoDB integration test, [run DynamoDB Local](https://docs.aws.
 - Added DynamoDB transactions for compare-and-set, immutable audit records, and 24-hour idempotency receipts for structured operator mutations. Secure link re-reveal is carried into Phase 3.
 - Verified 21 tests with DynamoDB Local and passed the build, synthesis, and both Playwright scripts. The operator flow exercised onboarded data, directory selection, two pumps, copying a previous date, publishing, an individual Hindi grower link, and the audit view.
 
+## Flagship Phase 3
+
+- Shipped an outage preview with plan comparisons, localized reasons, and an explicit publish action. The grower ticket keeps the published version until that action succeeds.
+- Added scoped link issuance, reveal, rotation and revocation, with auditable encrypted storage. QR, WhatsApp sharing, print, CSV, JSON and calendar downloads work in the browser.
+- Added the offline grower ticket and Polly integration. Chromium verified offline reload and cache purge on revocation. The Polly cache hit and language selection have automated tests. Mumbai Polly synthesis and KMS verification remain part of the pending AWS release check.
+- Playwright verified the unpersisted preview, publish, mobile Hindi ticket, QR, WhatsApp URL, print, rotation, revocation, calendar reminder and transparent fallback when cloud audio is disabled.
+
 ## Remaining challenge checkpoints
 
 The participant wants the project ready by **3:00 PM IST on Dec 20**. On Dec 19, aim to deploy to the authorized AWS account, verify the operator and grower workflows against the live URL, and resolve any defects on a real phone. On Dec 20, finish the AWS demo recording, writeup, and repository checks. The official event deadline is later on Dec 20. Use actual Git timestamps and commit substantive changes.

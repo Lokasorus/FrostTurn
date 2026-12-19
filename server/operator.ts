@@ -5,6 +5,8 @@ import { REQUEST_LIMIT, todayInIndia, type PlanView } from '../src/domain/model.
 import { commandSchema, operatorDate, planSettingsSchema, workspaceSchema } from '../src/domain/validation.ts';
 import { addDays, directoryEdit, directoryInput, entityId, FIRST_PUMP_ID, pumpEdit, type AuditEntry, type DirectoryPlot, type Pump } from '../src/domain/workspace.ts';
 import type { DirectoryRecord, IndexKey, PendingWrite, PlanRecord, Repository } from './repository';
+import type { createLinks } from './links.ts';
+import { AwsSmsDltAdapter, WhatsAppLinkAdapter } from './notifications.ts';
 
 const updateSchema = z.object({ version: z.number().int().positive(), command: commandSchema });
 const profileSchema = z.object({ version: z.number().int().nonnegative(), workspace: workspaceSchema });
@@ -40,7 +42,7 @@ export async function operatorRoute(
   reply: (status: number, body: object, headers?: HeadersInit) => Response,
   fail: (status: number, message: string, code?: string) => Response,
   readBody: () => Promise<unknown>,
-  issueLink: (record: PlanRecord, key: string, plotId: string, commit: Commit) => Promise<Response>,
+  links: ReturnType<typeof createLinks>,
 ) {
   const { pathname, searchParams } = new URL(request.url);
   const path = pathname.replace('/api/operator/', '');
@@ -65,8 +67,9 @@ export async function operatorRoute(
     if (!operationKey) return undefined;
     const existing = await repository.get(operationKey);
     if (existing?.kind !== 'operation') return undefined;
-    return existing.hash === operationHash ? reply(existing.status, existing.response, { 'Idempotency-Replayed': 'true' })
-      : fail(422, 'This idempotency key has already been used for different data.', 'IDEMPOTENCY_MISMATCH');
+    if (existing.hash !== operationHash) return fail(422, 'This idempotency key has already been used for different data.', 'IDEMPOTENCY_MISMATCH');
+    return path === 'share' ? links.fromReceipt(existing.response, existing.status, reply, fail, true)
+      : reply(existing.status, existing.response, { 'Idempotency-Replayed': 'true' });
   }
   if (method !== 'GET') {
     const previous = await replay();
@@ -213,6 +216,11 @@ export async function operatorRoute(
     if (!page) return fail(400, 'This page cursor has expired or is invalid.');
     return reply(200, { entries: page.records.flatMap((record) => record.kind === 'audit' ? [record.entry] : []), cursor: page.cursor });
   }
+  if (path === 'notifications' && method === 'GET') {
+    const whatsapp = new WhatsAppLinkAdapter();
+    const sms = new AwsSmsDltAdapter();
+    return reply(200, { whatsapp: whatsapp.available, sms: sms.available, smsReason: sms.reason });
+  }
 
   if (path === 'dates' && method === 'GET') return reply(200, { dates: await repository.upcomingDates(dateGroup(operator, stamp), todayInIndia()) });
   const date = operatorDate.safeParse(searchParams.get('date'));
@@ -288,11 +296,16 @@ export async function operatorRoute(
     if (command.type === 'complete' && base.version !== base.publishedVersion) return fail(409, 'Publish the draft before confirming a turn.', 'PUBLISH_REQUIRED');
     const plan = viewPlan(applyCommand(base, command, randomUUID(), now));
     plan.activity[0].by = actor;
-    const publishing = command.type === 'publish' || command.type === 'close-plan' || command.type === 'complete';
+    const publishing = command.type === 'publish' || command.type === 'publish-outage' || command.type === 'close-plan' || command.type === 'complete';
     if (publishing) plan.publishedVersion = plan.version;
     const snapshot = publishing ? plan : publishedPlan(current);
-    const record: PlanRecord = { ...current, plan, publishing: true, ...(snapshot ? { published: snapshot } : {}) };
-    const actions = { publish: 'PLAN_PUBLISHED', 'close-plan': 'PLAN_COMPLETED', add: 'REQUEST_ADDED', edit: 'REQUEST_UPDATED', remove: 'REQUEST_REMOVED', complete: 'TURN_COMPLETED', outage: 'OUTAGE_REPORTED', 'edit-outage': 'OUTAGE_EXTENDED', 'resolve-outage': 'OUTAGE_RESOLVED', 'clear-outage': 'OUTAGE_CLEARED', settings: 'HOURS_CHANGED' } as const;
+    const previous = publishing && command.type !== 'complete' ? publishedPlan(current) : undefined;
+    const previousTurns = previous ? Object.fromEntries(previous.plots.map((plot) => {
+      const booking = previous.optimized.bookings.find(({ plotId }) => plotId === plot.id);
+      return [plot.id, booking ? { start: booking.start, end: booking.end } : null];
+    })) : current.previousTurns;
+    const record: PlanRecord = { ...current, plan, publishing: true, ...(snapshot ? { published: snapshot } : {}), ...(previousTurns ? { previousTurns } : {}) };
+    const actions = { publish: 'PLAN_PUBLISHED', 'close-plan': 'PLAN_COMPLETED', add: 'REQUEST_ADDED', edit: 'REQUEST_UPDATED', remove: 'REQUEST_REMOVED', complete: 'TURN_COMPLETED', outage: 'OUTAGE_REPORTED', 'publish-outage': 'OUTAGE_REPORTED', 'edit-outage': 'OUTAGE_EXTENDED', 'resolve-outage': 'OUTAGE_RESOLVED', 'clear-outage': 'OUTAGE_CLEARED', settings: 'HOURS_CHANGED' } as const;
     const before = scheduleSummary(current.plan);
     const after = scheduleSummary(plan);
     const target = `${stamp}/${date.data}`;
@@ -307,10 +320,9 @@ export async function operatorRoute(
       ?? conflict();
   }
 
-  if (path === 'share' && method === 'POST') {
-    const plot = z.object({ plotId: z.string().min(1).max(36) }).safeParse(body);
-    return plot.success ? issueLink(current, key, plot.data.plotId, commit) : fail(400, 'Choose a plot to share.');
-  }
+  if (path === 'share' && (method === 'POST' || method === 'GET')) return links.manage(
+    current, key, method === 'GET' ? { plotId: searchParams.get('plot') } : body, commit, reply, fail, method,
+  );
   return fail(404, 'This operator action does not exist.');
 }
 

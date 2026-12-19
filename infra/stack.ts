@@ -9,6 +9,7 @@ import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as kms from 'aws-cdk-lib/aws-kms';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
@@ -19,6 +20,7 @@ import { OPERATOR_DATE_INDEX } from '../server/repository';
 
 interface FrostTurnProps extends StackProps {
   delivery: 'cloudfront' | 'gateway';
+  enableAudio: boolean;
 }
 
 export class FrostTurnStack extends Stack {
@@ -55,17 +57,38 @@ export class FrostTurnStack extends Stack {
       bundling: { minify: true, target: 'node22', bundleAwsSDK: true },
     });
     table.grant(handler, 'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:BatchGetItem');
+    const capabilityKey = new kms.Key(this, 'CapabilityKey', { enableKeyRotation: true, removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE });
+    handler.addEnvironment('CAPABILITY_KEY_ARN', capabilityKey.keyArn);
+    handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['kms:GenerateDataKey', 'kms:Decrypt'], resources: [capabilityKey.keyArn],
+      conditions: { StringEquals: { 'kms:EncryptionContext:application': 'FrostTurn' } } }));
     handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${table.tableArn}/index/${OPERATOR_DATE_INDEX}`] }));
+    const audioBucket = props.enableAudio ? new s3.Bucket(this, 'AudioCache', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      lifecycleRules: [{ prefix: 'audio/', expiration: Duration.days(30) }],
+      removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
+    }) : undefined;
+    handler.addEnvironment('AUDIO_ENABLED', String(props.enableAudio));
+    if (audioBucket) {
+      handler.addEnvironment('AUDIO_BUCKET', audioBucket.bucketName);
+      handler.addEnvironment('AUDIO_ORIGIN', `https://${audioBucket.bucketRegionalDomainName}`);
+      handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject', 's3:PutObject'], resources: [audioBucket.arnForObjects('audio/*')] }));
+      handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:ListBucket'], resources: [audioBucket.bucketArn], conditions: { StringLike: { 's3:prefix': 'audio/*' } } }));
+      handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['polly:SynthesizeSpeech'], resources: ['*'], conditions: { StringEquals: { 'aws:RequestedRegion': this.region } } }));
+    }
 
     const integration = new HttpLambdaIntegration('SchedulerIntegration', handler, { scopePermissionToRoute: false });
     const gateway = new apigateway.HttpApi(this, 'HttpApi');
     const routes = [
       ['/api/health', [apigateway.HttpMethod.GET]],
       ['/api/config', [apigateway.HttpMethod.GET]],
-      ['/api/grower', [apigateway.HttpMethod.GET]],
+      ['/api/grower', [apigateway.HttpMethod.ANY]],
+      ['/api/grower/audio', [apigateway.HttpMethod.ANY]],
+      ['/api/grower/{token}/audio', [apigateway.HttpMethod.ANY]],
     ] as const;
     const routeResources = routes.flatMap(([path, methods]) => gateway.addRoutes({ path, methods: [...methods], integration }));
-    for (const path of ['/', '/sample', '/index.html', '/assets/{file}', '/fonts/{file}', '/mustard-field.webp']) {
+    for (const path of ['/', '/sample', '/index.html', '/assets/{file}', '/fonts/{file}', '/mustard-field.webp', '/sw.js', '/manifest.webmanifest', '/frostturn-icon.svg']) {
       routeResources.push(...gateway.addRoutes({ path, methods: [apigateway.HttpMethod.GET, apigateway.HttpMethod.HEAD], integration }));
     }
 
@@ -94,6 +117,8 @@ export class FrostTurnStack extends Stack {
     // The route settings map is passed through as native CloudFormation properties.
     stage.routeSettings = {
       'POST /api/operator/share': { ThrottlingRateLimit: 4, ThrottlingBurstLimit: 8 },
+      'ANY /api/grower/audio': { ThrottlingRateLimit: 3, ThrottlingBurstLimit: 6 },
+      'ANY /api/grower/{token}/audio': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 4 },
     };
     stage.accessLogSettings = { destinationArn: accessLogs.logGroupArn, format: JSON.stringify({
       requestId: '$context.requestId', method: '$context.httpMethod', status: '$context.status',
@@ -110,12 +135,13 @@ export class FrostTurnStack extends Stack {
     handler.addEnvironment('FRONTEND_BUCKET', bucket.bucketName);
     handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [bucket.arnForObjects('*')] }));
 
-    const edge = props.delivery === 'cloudfront' ? this.createDistribution(bucket, gateway, authOrigins) : undefined;
+    const audioOrigin = audioBucket ? `https://${audioBucket.bucketRegionalDomainName}` : undefined;
+    const edge = props.delivery === 'cloudfront' ? this.createDistribution(bucket, gateway, authOrigins, audioOrigin) : undefined;
     new deployment.BucketDeployment(this, 'UploadFrontend', {
       destinationBucket: bucket,
       sources: [deployment.Source.asset('dist')],
       distribution: edge,
-      distributionPaths: edge ? ['/', '/index.html', '/mustard-field.webp', '/fonts/*'] : undefined,
+      distributionPaths: edge ? ['/', '/index.html', '/mustard-field.webp', '/fonts/*', '/sw.js', '/manifest.webmanifest'] : undefined,
     });
 
     new cloudwatch.Alarm(this, 'FunctionErrorAlarm', {
@@ -171,7 +197,7 @@ export class FrostTurnStack extends Stack {
     const operatorAuthorizer = new HttpJwtAuthorizer('OperatorAuthorizer', issuer, { jwtAudience: [operatorClient.userPoolClientId] });
     for (const [path, methods] of [
       ['/api/operator/plan', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PUT, apigateway.HttpMethod.PATCH]],
-      ['/api/operator/share', [apigateway.HttpMethod.POST]],
+      ['/api/operator/share', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST]],
       ['/api/operator/dates', [apigateway.HttpMethod.GET]],
       ['/api/operator/profile', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PUT]],
       ['/api/operator/pumps', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST, apigateway.HttpMethod.PATCH]],
@@ -179,6 +205,7 @@ export class FrostTurnStack extends Stack {
       ['/api/operator/directory-import', [apigateway.HttpMethod.POST]],
       ['/api/operator/fairness', [apigateway.HttpMethod.GET]],
       ['/api/operator/audit', [apigateway.HttpMethod.GET]],
+      ['/api/operator/notifications', [apigateway.HttpMethod.GET]],
     ] as const) {
       routeResources.push(...gateway.addRoutes({ path, methods: [...methods], integration, authorizer: operatorAuthorizer, authorizationScopes: ['aws.cognito.signin.user.admin'] }));
     }
@@ -189,7 +216,7 @@ export class FrostTurnStack extends Stack {
     if (edge) new CfnOutput(this, 'CloudFrontUrl', { value: `https://${edge.distributionDomainName}` });
   }
 
-  private createDistribution(bucket: s3.Bucket, gateway: apigateway.HttpApi, authOrigins: string[]) {
+  private createDistribution(bucket: s3.Bucket, gateway: apigateway.HttpApi, authOrigins: string[], audioOrigin?: string) {
     const securityHeaders = new cloudfront.ResponseHeadersPolicy(this, 'FrontendHeaders', {
       securityHeadersBehavior: {
         contentTypeOptions: { override: true },
@@ -197,7 +224,7 @@ export class FrostTurnStack extends Stack {
         referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.NO_REFERRER, override: true },
         strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
         contentSecurityPolicy: {
-          contentSecurityPolicy: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${authOrigins.join(' ')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
+          contentSecurityPolicy: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' ${audioOrigin ?? ''}; worker-src 'self'; connect-src 'self' ${authOrigins.join(' ')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
           override: true,
         },
       },

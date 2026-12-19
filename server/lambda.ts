@@ -4,6 +4,8 @@ import { createApi } from './api';
 import { DynamoRepository } from './dynamo';
 import { serveFrontend } from './frontend';
 import { createOperatorVerifier } from './auth';
+import { kmsLinkSealer } from './link-crypto';
+import { pollyAudio } from './audio';
 
 const table = process.env.TABLE_NAME;
 if (!table) throw new Error('TABLE_NAME is required.');
@@ -11,7 +13,11 @@ const { OPERATOR_POOL_ID: poolId, OPERATOR_CLIENT_ID: clientId, OPERATOR_LOGIN: 
 if (!poolId || !clientId || !login || !region) throw new Error('Cognito configuration is required.');
 const auth = { mode: 'cognito' as const, poolId, clientId, logoutUrl: `${login}/logout` };
 const verifyOperator = createOperatorVerifier(poolId, clientId);
-const api = createApi(new DynamoRepository(table), auth);
+const capabilityKey = process.env.CAPABILITY_KEY_ARN;
+if (!capabilityKey) throw new Error('The capability key is required.');
+const audioBucket = process.env.AUDIO_BUCKET;
+if (process.env.AUDIO_ENABLED === 'true' && !audioBucket) throw new Error('The audio bucket is required when audio is enabled.');
+const api = createApi(new DynamoRepository(table), auth, false, kmsLinkSealer(capabilityKey), process.env.AUDIO_ENABLED === 'true' && audioBucket ? pollyAudio(audioBucket) : undefined);
 const authOrigins = [`https://cognito-idp.${region}.amazonaws.com`, new URL(auth.logoutUrl).origin];
 const frontendBucket = process.env.FRONTEND_BUCKET;
 const s3 = frontendBucket ? new S3Client({}) : undefined;
@@ -27,7 +33,7 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
         if (error instanceof Error && error.name === 'NoSuchKey') return null;
         throw error;
       }
-    }, authOrigins, requestId);
+    }, authOrigins, requestId, process.env.AUDIO_ORIGIN);
   }
   if (event.body && event.body.length > 12_000) {
     return { statusCode: 413, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ error: 'The update is too large.', code: 'PAYLOAD_TOO_LARGE', requestId }) };

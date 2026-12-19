@@ -40,8 +40,10 @@ export const workspaceSchema = z.object({
 const outageInput = z.object({
   start: clock, end: clock, reason: z.string().trim().min(2).max(48),
   expectedRestore: clock.optional(),
+  reportedEnd: clock.optional(),
   note: z.string().trim().max(120).optional(),
 }).refine(({ start, expectedRestore }) => expectedRestore === undefined || expectedRestore > start, 'The expected restoration must follow the outage start.')
+  .refine(({ start, reportedEnd }) => reportedEnd === undefined || reportedEnd > start, 'The reported end must follow the outage start.')
   .refine(({ start, end }) => start < end, 'Restoration must be after the outage starts.');
 
 export const commandSchema = z.discriminatedUnion('type', [
@@ -51,6 +53,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('remove'), id }),
   z.object({ type: z.literal('complete'), id }),
   z.object({ type: z.literal('outage'), outage: outageInput }),
+  z.object({ type: z.literal('publish-outage'), outage: outageInput }),
   z.object({ type: z.literal('edit-outage'), id, outage: outageInput }),
   z.object({ type: z.literal('clear-outage'), id }),
   z.object({ type: z.literal('resolve-outage'), id, end: clock }),

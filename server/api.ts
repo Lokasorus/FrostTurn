@@ -4,7 +4,10 @@ import { commandSchema } from '../src/domain/validation.ts';
 import { applyCommand, PlanError, samplePlan, viewPlan } from '../src/domain/plan.ts';
 import type { OperatorAuthConfig } from '../src/domain/model.ts';
 import type { Repository } from './repository.ts';
-import { operatorRoute, publishedPlan } from './operator.ts';
+import { operatorRoute } from './operator.ts';
+import { createLinks } from './links.ts';
+import { LinkEncryptionError, type LinkSealer } from './link-crypto.ts';
+import type { createAudio } from './audio.ts';
 
 const requestSchema = z.object({ version: z.number().int().positive(), command: commandSchema });
 const shareSchema = z.object({ plotId: z.string().min(1).max(36) });
@@ -15,7 +18,8 @@ function keyFor(prefix: string, token: string) {
   return `${prefix}#${createHash('sha256').update(token).digest('hex')}`;
 }
 
-export function createApi(repository: Repository, auth?: OperatorAuthConfig, enableLegacyTestSessions = false) {
+export function createApi(repository: Repository, auth?: OperatorAuthConfig, enableLegacyTestSessions = false, sealer?: LinkSealer, audio?: ReturnType<typeof createAudio>) {
+  const links = createLinks(repository, sealer);
   return async (request: Request, operatorId?: string, requestId: string = randomUUID()): Promise<Response> => {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -46,44 +50,33 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
       }
 
       const token = request.headers.get('authorization')?.replace(/^Bearer /i, '') ?? '';
-      if (path === '/api/grower' && method === 'GET') {
-        if (!tokenPattern.test(token)) return fail(404, 'This grower link has expired or is unavailable.');
-        const share = await repository.get(keyFor('SHARE', token));
-        if (share?.kind !== 'share') return fail(404, 'This grower link has expired or is unavailable.');
-        const source = await repository.get(share.planKey);
-        if (source?.kind !== 'plan') return fail(404, 'This grower link has expired or is unavailable.');
-        const plan = publishedPlan(source);
-        const plot = plan?.plots.find((entry) => entry.id === share.plotId);
-        if (!plan || !plot) return fail(404, 'This grower link has expired or is unavailable.');
-        const slot = plan.optimized.bookings.find((entry) => entry.plotId === plot.id);
-        return reply(200, {
-          plot: { id: plot.id, name: plot.name, crop: plot.crop, minutes: plot.minutes, deadline: plot.deadline },
-          date: plan.date,
-          pump: plan.settings?.pump,
-          location: plan.settings?.location,
-          booking: slot ? { start: slot.start, end: slot.end } : null,
-          completed: plan.completed.some((entry) => entry.plotId === plot.id),
-          updatedAt: plan.activity[0]?.at ?? null,
-          outages: plan.outages.map(({ start, end }) => ({ start, end })),
-          reason: plan.reasons?.[plot.id],
-        });
+      const audioPath = /^\/api\/grower\/([A-Za-z0-9_-]+)\/audio$/.exec(path);
+      if (path === '/api/grower/audio' || audioPath) {
+        if (method !== 'GET') return fail(405, 'Grower audio is read-only.', 'METHOD_NOT_ALLOWED');
+        const view = await links.read(audioPath?.[1] ?? token);
+        if (!view) return fail(404, 'This grower link has expired or is unavailable.');
+        if (!audio) return fail(503, 'Cloud audio is unavailable.', 'AUDIO_DISABLED');
+        const language = url.searchParams.get('lang') ?? 'en';
+        if (language !== 'en' && language !== 'hi') return fail(400, 'Choose Hindi or English.');
+        try {
+          const result = await audio(view, language);
+          console.info(JSON.stringify({ level: 'info', requestId, route: 'grower-audio', audioCacheHit: result.cacheHit, status: 200 }));
+          return reply(200, { url: result.url });
+        } catch (error) {
+          console.error(JSON.stringify({ level: 'error', requestId, route: 'grower-audio', code: 'AUDIO_UNAVAILABLE', errorName: error instanceof Error ? error.name : 'Unknown' }));
+          return fail(503, 'Cloud audio is temporarily unavailable.', 'AUDIO_UNAVAILABLE');
+        }
+      }
+      if (path === '/api/grower' && (method === 'GET' || method === 'HEAD')) {
+        const view = await links.read(token);
+        const response = view ? reply(200, view) : fail(404, 'This grower link has expired or is unavailable.');
+        return method === 'HEAD' ? new Response(null, { status: response.status, headers: response.headers }) : response;
       }
       if (path === '/api/grower') return fail(405, 'Grower access is read-only.', 'METHOD_NOT_ALLOWED');
 
       if (path.startsWith('/api/operator/')) {
         if (!operatorId) return fail(401, 'Sign in to open your pump workspace.');
-        return await operatorRoute(repository, request, operatorId, reply, fail, readBody, async (current, key, plotId, commit) => {
-          const published = publishedPlan(current);
-          if (!published?.plots.some((plot) => plot.id === plotId)) return fail(409, 'Publish the schedule before sharing this plot.', 'PUBLISH_REQUIRED');
-          const shareToken = randomBytes(32).toString('base64url');
-          const date = published.date;
-          const scheduleDay = date ? Date.parse(`${date}T00:00:00+05:30`) : Date.now();
-          const expiresAt = Math.floor(Math.max(scheduleDay, Date.now()) / 1000) + 7 * 86400;
-          return await commit([{
-            key: keyFor('SHARE', shareToken), record: { kind: 'share', planKey: key, plotId, expiresAt },
-          }], 'LINK_ISSUED', plotId, {}, { planVersion: published.version }, 201, { token: shareToken }, false)
-            ?? fail(503, 'Try creating the grower link again.');
-        });
+        return await operatorRoute(repository, request, operatorId, reply, fail, readBody, links);
       }
 
       if (!enableLegacyTestSessions) return fail(404, 'This FrostTurn route does not exist.');
@@ -119,6 +112,7 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
       return fail(404, 'This FrostTurn route does not exist.');
     } catch (error) {
       if (error instanceof PlanError) return fail(400, error.message);
+      if (error instanceof LinkEncryptionError) return fail(503, 'Grower link encryption is temporarily unavailable.', 'LINK_ENCRYPTION_UNAVAILABLE');
       console.error(JSON.stringify({ level: 'error', requestId, method, code: 'STORAGE_FAILURE', errorName: error instanceof Error ? error.name : 'Unknown' }));
       return fail(500, 'FrostTurn could not save or load your plan. Please try again.');
     }

@@ -2,9 +2,10 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { createApi } from './server/api.ts';
 import { MemoryRepository } from './server/repository.ts';
+import { testLinkSealer } from './server/link-crypto.ts';
 
 function localApi(): Plugin {
-  const api = createApi(new MemoryRepository(), { mode: 'local' });
+  const api = createApi(new MemoryRepository(), { mode: 'local' }, false, testLinkSealer());
   return {
     name: 'frostturn-local-api',
     configureServer(server) { server.middlewares.use(handle); },
