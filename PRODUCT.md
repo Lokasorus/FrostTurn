@@ -10,11 +10,12 @@ The product workflow succeeds when an operator can create and reopen a dated sch
 
 ## Platform
 
-Mobile and desktop web. The operator workspace uses English.
+web
 
 ## Participant decisions
 
 - Design for a Bharatpur pilot with both Hindi and English in the grower view.
+- Start new accounts with a blank workspace. Operators define their shed and pump and optionally enter or import their own starter plots. The fictional preview lives at `/sample` and never writes to the API.
 - Build on AWS and keep the operator workflow interactive and easy to use.
 - Show the outage when a grower loses a turn. Leave the choice of what to do next with the grower.
 

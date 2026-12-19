@@ -1,12 +1,14 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { commandSchema, operatorDate, planSettingsSchema } from '../src/domain/validation.ts';
+import { commandSchema, operatorDate, planSettingsSchema, workspaceSchema } from '../src/domain/validation.ts';
 import { applyCommand, emptyPlan, PlanError, samplePlan, viewPlan } from '../src/domain/plan.ts';
 import { todayInIndia, type OperatorAuthConfig } from '../src/domain/model.ts';
 import type { Repository } from './repository.ts';
 
 const requestSchema = z.object({ version: z.number().int().positive(), command: commandSchema });
 const shareSchema = z.object({ plotId: z.string().min(1).max(36) });
+const profileSchema = z.object({ version: z.number().int().nonnegative(), workspace: workspaceSchema });
+const planCreateSchema = planSettingsSchema.and(z.object({ useStarterPlots: z.boolean().optional() }));
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const maxBodyBytes = 8192;
 
@@ -14,13 +16,13 @@ function keyFor(prefix: string, token: string) {
   return `${prefix}#${createHash('sha256').update(token).digest('hex')}`;
 }
 
-export function createApi(repository: Repository, auth?: OperatorAuthConfig) {
-  return async (request: Request, operatorId?: string): Promise<Response> => {
+export function createApi(repository: Repository, auth?: OperatorAuthConfig, enableLegacyTestSessions = false) {
+  return async (request: Request, operatorId?: string, requestId: string = randomUUID()): Promise<Response> => {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
-    const reply = (status: number, body: object) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-    const fail = (status: number, error: string) => reply(status, { error });
+    const reply = (status: number, body: object) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Request-Id': requestId } });
+    const fail = (status: number, error: string, code = ({ 400: 'INVALID_INPUT', 401: 'SIGN_IN_REQUIRED', 404: 'NOT_FOUND', 409: 'VERSION_CONFLICT', 500: 'STORAGE_FAILURE', 503: 'TEMPORARILY_UNAVAILABLE' } as Record<number, string>)[status]) => reply(status, { error, code, requestId });
 
     async function readBody() {
       const raw = await request.text();
@@ -31,7 +33,7 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig) {
     try {
       if (path === '/api/health' && method === 'GET') return reply(200, { status: 'ok' });
       if (path === '/api/config' && method === 'GET') return reply(200, { auth: auth ?? null });
-      if (path === '/api/plans' && method === 'POST') {
+      if (enableLegacyTestSessions && path === '/api/plans' && method === 'POST') {
         const token = randomBytes(32).toString('base64url');
         const plan = viewPlan(samplePlan());
         const expiresAt = Math.floor(Date.now() / 1000) + 7 * 86400;
@@ -67,19 +69,42 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig) {
       if (isOperator) {
         if (!operatorId) return fail(401, 'Sign in to open your pump workspace.');
         const operator = keyFor('OPERATOR', operatorId);
+        const profileKey = `${operator}#PROFILE`;
+        if (action === '/api/profile') {
+          if (method === 'GET') {
+            const record = await repository.get(profileKey);
+            return reply(200, { profile: record?.kind === 'profile' ? { version: record.version, workspace: record.workspace } : null });
+          }
+          if (method !== 'PUT') return fail(405, 'Use GET or PUT to manage the operator profile.', 'METHOD_NOT_ALLOWED');
+          const payload = profileSchema.safeParse(await readBody());
+          if (!payload.success) return fail(400, payload.error.issues[0]?.message ?? 'Enter valid workspace details.');
+          const { version, workspace } = payload.data;
+          const next = { kind: 'profile' as const, version: version + 1, workspace };
+          const saved = version === 0 ? await repository.create(profileKey, next) : await repository.updateProfile(profileKey, version, next);
+          return saved ? reply(version ? 200 : 201, { profile: { version: next.version, workspace } })
+            : fail(409, 'Your profile changed in another tab. Reload it before making changes.');
+        }
         if (action === '/api/dates' && method === 'GET') return reply(200, { dates: await repository.upcomingDates(operator, todayInIndia()) });
         const date = operatorDate.safeParse(url.searchParams.get('date'));
         if (!date.success) return fail(400, 'Choose a valid schedule date.');
         key = `${operator}#${date.data}`;
         if (action === '/api/plan' && method === 'PUT') {
-          const settings = planSettingsSchema.safeParse(await readBody());
-          if (!settings.success) return fail(400, settings.error.issues[0]?.message ?? 'Enter valid pump details.');
-          const plan = viewPlan(emptyPlan(date.data, settings.data));
+          const input = planCreateSchema.safeParse(await readBody());
+          if (!input.success) return fail(400, input.error.issues[0]?.message ?? 'Enter valid pump details.');
+          const { useStarterPlots, ...settings } = input.data;
+          let next = emptyPlan(date.data, settings);
+          if (useStarterPlots) {
+            const profile = await repository.get(profileKey);
+            if (profile?.kind !== 'profile') return fail(400, 'Save the workspace before adding its starter plots.');
+            for (const plot of profile.workspace.plots) next = applyCommand(next, { type: 'add', plot }, randomUUID(), new Date().toISOString());
+          }
+          const plan = viewPlan(next);
           if (await repository.create(key, { kind: 'plan', operator, plan })) return reply(201, { plan });
           const existing = await repository.get(key);
           return existing?.kind === 'plan' ? reply(200, { plan: existing.plan }) : fail(409, 'Reload this date before creating its schedule.');
         }
       } else {
+        if (!enableLegacyTestSessions) return fail(404, 'This FrostTurn route does not exist.');
         if (!tokenPattern.test(token)) return fail(401, 'Open a valid FrostTurn session.');
         key = keyFor('PLAN', token);
       }
@@ -116,7 +141,7 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig) {
       return fail(404, 'This FrostTurn route does not exist.');
     } catch (error) {
       if (error instanceof PlanError) return fail(400, error.message);
-      console.error('FrostTurn API request failed', { method, path, errorName: error instanceof Error ? error.name : 'Unknown' });
+      console.error(JSON.stringify({ level: 'error', requestId, method, code: 'STORAGE_FAILURE', errorName: error instanceof Error ? error.name : 'Unknown' }));
       return fail(500, 'FrostTurn could not save or load your plan. Please try again.');
     }
   };

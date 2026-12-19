@@ -43,4 +43,21 @@ describe('dated operator schedules', () => {
     expect((await request(path, 'PATCH', 'operator-a', { version: 2, command: { type: 'reset' } })).status).toBe(400);
     expect((await request(path, 'PATCH', 'operator-a', { version: 2, command: { type: 'add', plot: { ...plot, deadline: 1200 } } })).status).toBe(400);
   });
+
+  it('creates a private, versioned profile and seeds only explicit onboarding plots', async () => {
+    const request = client();
+    const profile = { displayName: 'Operator A', shed: 'East Shed', village: 'Bharatpur', language: 'hi', phone: '' };
+    const workspace = { profile, pump: settings, plots: [{ name: 'My real plot', crop: 'Peas', minutes: 30, deadline: 660 }] };
+    expect((await request('plans', 'POST')).status).toBe(404);
+    expect(await (await request('operator/profile', 'GET', 'operator-a')).json()).toEqual({ profile: null });
+    expect((await request('operator/profile', 'PUT', 'operator-a', { version: 0, workspace })).status).toBe(201);
+    expect(await (await request('operator/profile', 'GET', 'operator-b')).json()).toEqual({ profile: null });
+    expect((await request('operator/profile', 'PUT', 'operator-a', { version: 0, workspace })).status).toBe(409);
+    const changed = await request('operator/profile', 'PUT', 'operator-a', { version: 1, workspace: { ...workspace, profile: { ...profile, language: 'en' } } });
+    expect(await changed.json()).toMatchObject({ profile: { version: 2, workspace: { profile: { language: 'en' } } } });
+    const seeded = await request('operator/plan?date=2099-12-21', 'PUT', 'operator-a', { ...settings, useStarterPlots: true });
+    expect((await seeded.json()).plan.plots).toMatchObject([{ name: 'My real plot' }]);
+    const blank = await request('operator/plan?date=2099-12-22', 'PUT', 'operator-a', settings);
+    expect((await blank.json()).plan.plots).toEqual([]);
+  });
 });

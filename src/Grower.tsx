@@ -29,7 +29,10 @@ const translations = {
 const hindiCrops: Record<string, string> = { Mustard: 'सरसों', Chickpea: 'चना', Peas: 'मटर', 'Rabi onion': 'रबी प्याज़', Cabbage: 'पत्ता गोभी' };
 
 export function Grower({ shareToken }: { shareToken: string }) {
-  const [language, setLanguage] = useState<'en' | 'hi'>(() => navigator.language.startsWith('hi') ? 'hi' : 'en');
+  const [language, setLanguage] = useState<'en' | 'hi'>(() => {
+    const requested = new URLSearchParams(location.search).get('lang');
+    return requested === 'hi' || requested === 'en' ? requested : navigator.language.startsWith('hi') ? 'hi' : 'en';
+  });
   const [view, setView] = useState<GrowerView | null>(null);
   const [error, setError] = useState(false);
   const [isLoading, setLoading] = useState(true);

@@ -1,6 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { isCurrent, OPERATOR_DATE_INDEX, type PlanRecord, type RecordValue, type Repository } from './repository';
+import { isCurrent, OPERATOR_DATE_INDEX, type PlanRecord, type ProfileRecord, type RecordValue, type Repository } from './repository';
 
 function storedItem(pk: string, value: RecordValue) {
   return {
@@ -61,5 +61,20 @@ export class DynamoRepository implements Repository {
       ProjectionExpression: 'scheduledDate',
     }));
     return (Items ?? []).map((item) => String(item.scheduledDate));
+  }
+
+  async updateProfile(pk: string, version: number, value: ProfileRecord) {
+    try {
+      await this.client.send(new PutCommand({
+        TableName: this.tableName, Item: storedItem(pk, value),
+        ConditionExpression: '#value.#version = :version',
+        ExpressionAttributeNames: { '#value': 'value', '#version': 'version' },
+        ExpressionAttributeValues: { ':version': version },
+      }));
+      return true;
+    } catch (error) {
+      if (isConflict(error)) return false;
+      throw error;
+    }
   }
 }

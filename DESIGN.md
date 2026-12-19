@@ -17,7 +17,7 @@ colors:
   focus-green: "#297950"
 typography:
   body:
-    fontFamily: "Manrope, 'Segoe UI', 'Nirmala UI', sans-serif"
+    fontFamily: "Manrope, 'Noto Sans Devanagari', 'Segoe UI', sans-serif"
     fontWeight: 500
     lineHeight: 1.55
   field-heading:
@@ -44,6 +44,10 @@ typography:
     fontWeight: 800
     lineHeight: 1.1
     letterSpacing: "-.04em"
+  landing-heading:
+    fontFamily: "Baskervville, Georgia, serif"
+    fontSize: "clamp(46px, 6.4vw, 92px)"
+    fontWeight: 400
 rounded:
   control: "6px"
   button: "7px"
@@ -57,7 +61,7 @@ components:
     typography: "{typography.button-label}"
     rounded: "{rounded.button}"
     padding: "7px 13px"
-    height: "43px"
+    height: "44px"
   button-primary-hover:
     backgroundColor: "{colors.action-hover}"
   button-secondary:
@@ -66,7 +70,7 @@ components:
     typography: "{typography.button-label}"
     rounded: "{rounded.button}"
     padding: "7px 13px"
-    height: "43px"
+    height: "44px"
   input:
     backgroundColor: "#fafcf9"
     textColor: "{colors.ink}"
@@ -95,6 +99,8 @@ The operator workspace is an everyday scheduling tool. A pine rail anchors the c
 The grower page carries the same colors and typography into a single schedule ticket. It gives the grower their status and turn time first, with a Hindi and English selector, an explicit time zone, and a refresh action.
 
 The signed-in workspace puts the schedule date and pump details above the timeline. Upcoming dates provide quick access to saved plans. An empty date starts with a single **Create schedule** action. Grower tickets show the date alongside the plot name so a forwarded link makes sense on its own.
+
+The landing page introduces operator sign-in and account creation. A labeled bilingual comparison uses the fictional outage. The independent `/sample` preview keeps its read-only ribbon visible and limits interaction to comparison, the outage toggle, and plot details. Hindi text uses the locally bundled Noto Sans Devanagari font.
 
 **Key characteristics**
 

@@ -61,19 +61,25 @@ export function RequestForm({ plan, edited, busy, submit }: { plan: PlanView; ed
   </form>;
 }
 
-export function SettingsForm({ settings, busy, submit }: { settings?: PlanSettings; busy: boolean; submit: (details: PlanSettings) => void }) {
+export function SettingsForm({ settings, initialLocation, action, busy, submit }: { settings?: PlanSettings; initialLocation?: string; action?: string; busy: boolean; submit: (details: PlanSettings) => void }) {
   const hours = settings ?? DEFAULT_SETTINGS;
   const range = { start: 0, end: 24 * 60 };
+  const [error, setError] = useState('');
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    submit({ pump: String(fields.get('pump')), location: String(fields.get('location')), start: Number(fields.get('start')), end: Number(fields.get('end')) });
+    const start = Number(fields.get('start'));
+    const end = Number(fields.get('end'));
+    if (end <= start) { setError('The pump must close after it opens.'); return; }
+    setError('');
+    submit({ pump: String(fields.get('pump')), location: String(fields.get('location')), start, end });
   }
   return <form className="dialog-form" onSubmit={save}>
     <label>Pump name<input name="pump" required minLength={2} maxLength={50} defaultValue={settings?.pump} placeholder="Example: Community pump 01" /></label>
-    <label>Village or area<input name="location" required minLength={2} maxLength={60} defaultValue={settings?.location} placeholder="Example: Bharatpur, Rajasthan" /></label>
+    <label>Village or area<input name="location" required minLength={2} maxLength={60} defaultValue={settings?.location ?? initialLocation} placeholder="Example: Bharatpur, Rajasthan" /></label>
     <div className="field-pair"><TimeField name="start" label="Pump opens" defaultValue={hours.start} range={range} /><TimeField name="end" label="Pump closes" defaultValue={hours.end} range={range} /></div>
-    <button className="button primary" disabled={busy}>{busy ? 'Saving…' : settings ? 'Save pump details' : 'Create schedule'}</button>
+    {error && <p className="error-banner" role="alert">{error}</p>}
+    <button className="button primary" disabled={busy}>{busy ? 'Saving…' : action ?? (settings ? 'Save pump details' : 'Create schedule')}</button>
   </form>;
 }
 

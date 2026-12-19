@@ -35,7 +35,7 @@ describe.runIf(Boolean(endpoint))('AWS DynamoDB Local integration', () => {
       }],
     }));
     tableCreated = true;
-    api = createApi(new DynamoRepository(table, DynamoDBDocumentClient.from(client)));
+    api = createApi(new DynamoRepository(table, DynamoDBDocumentClient.from(client)), undefined, true);
   }, 15_000);
 
   afterAll(async () => {

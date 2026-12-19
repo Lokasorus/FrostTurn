@@ -1,19 +1,23 @@
-import type { APIGatewayProxyEventV2, APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from 'aws-lambda';
+import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createApi } from './api';
 import { DynamoRepository } from './dynamo';
 import { serveFrontend } from './frontend';
+import { createOperatorVerifier } from './auth';
 
 const table = process.env.TABLE_NAME;
 if (!table) throw new Error('TABLE_NAME is required.');
-const { OPERATOR_ISSUER: issuer, OPERATOR_CLIENT_ID: clientId, OPERATOR_LOGIN: login } = process.env;
-const auth = issuer && clientId && login ? { mode: 'cognito' as const, authority: issuer, clientId, logoutUrl: `${login}/logout` } : undefined;
+const { OPERATOR_POOL_ID: poolId, OPERATOR_CLIENT_ID: clientId, OPERATOR_LOGIN: login, AWS_REGION: region } = process.env;
+if (!poolId || !clientId || !login || !region) throw new Error('Cognito configuration is required.');
+const auth = { mode: 'cognito' as const, poolId, clientId, logoutUrl: `${login}/logout` };
+const verifyOperator = createOperatorVerifier(poolId, clientId);
 const api = createApi(new DynamoRepository(table), auth);
-const authOrigins = auth ? [new URL(auth.authority).origin, new URL(auth.logoutUrl).origin] : [];
+const authOrigins = [`https://cognito-idp.${region}.amazonaws.com`, new URL(auth.logoutUrl).origin];
 const frontendBucket = process.env.FRONTEND_BUCKET;
 const s3 = frontendBucket ? new S3Client({}) : undefined;
 
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
+  const requestId = event.requestContext.requestId;
   if (frontendBucket && s3 && !event.rawPath.startsWith('/api/')) {
     return serveFrontend(event.rawPath, event.requestContext.http.method, async (key) => {
       try {
@@ -23,10 +27,10 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
         if (error instanceof Error && error.name === 'NoSuchKey') return null;
         throw error;
       }
-    }, authOrigins);
+    }, authOrigins, requestId);
   }
   if (event.body && event.body.length > 12_000) {
-    return { statusCode: 413, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: '{"error":"The update is too large."}' };
+    return { statusCode: 413, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ error: 'The update is too large.', code: 'PAYLOAD_TOO_LARGE', requestId }) };
   }
   const headers = new Headers();
   for (const [key, value] of Object.entries(event.headers)) if (value) headers.set(key, value);
@@ -36,8 +40,14 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
     headers,
     body: event.body ? (event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body) : undefined,
   });
-  const claims = (event as APIGatewayProxyEventV2WithJWTAuthorizer).requestContext.authorizer?.jwt.claims;
-  const operatorId = claims?.token_use === 'access' && typeof claims.sub === 'string' ? claims.sub : undefined;
-  const response = await api(request, operatorId);
+  let operatorId: string | undefined;
+  if (event.rawPath.startsWith('/api/operator/')) {
+    try { operatorId = await verifyOperator(headers.get('authorization')); }
+    catch {
+      console.error(JSON.stringify({ level: 'error', requestId, code: 'AUTH_UNAVAILABLE' }));
+      return { statusCode: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ error: 'Operator sign-in is temporarily unavailable.', code: 'AUTH_UNAVAILABLE', requestId }) };
+    }
+  }
+  const response = await api(request, operatorId, requestId);
   return { statusCode: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
 }

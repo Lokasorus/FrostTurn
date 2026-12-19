@@ -3,7 +3,7 @@ import { createApi } from './api';
 import { MemoryRepository } from './repository';
 
 function client() {
-  const api = createApi(new MemoryRepository());
+  const api = createApi(new MemoryRepository(), undefined, true);
   return (path: string, method = 'GET', token?: string, payload?: object) => api(new Request(`http://localhost/api/${path}`, {
     method, headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     body: payload ? JSON.stringify(payload) : undefined,

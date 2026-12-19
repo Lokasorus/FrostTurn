@@ -6,7 +6,7 @@ The demo uses fictional plots in Bharatpur, Rajasthan. The operator supplies cro
 
 [Open FrostTurn on AWS](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/)
 
-Choose **Operator sign in** to create an account and verify your email. Pick a schedule date, enter the pump details and hours, then add plot requests. Upcoming schedules appear above the workspace. A grower can reopen their link for changes without needing an account.
+On the flagship branch, choose **Create operator account**, verify your email, and set up your shed and first pump. Add your own plots, preview a CSV, or start with an empty schedule. Upcoming schedules appear above the workspace. Growers can reopen individual links for changes without an account. The public AWS site runs the previously verified release while the flagship changes await deployment approval.
 
 ## Run it locally
 
@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Open the address Vite prints. Select **Report outage**, keep the supplied 17:15–18:30 window, and apply it. The 12-plot example drops from 12 on-time turns to 11. Booking order gets 9 on-time turns with the same outage. Open **Station Edge** under **Needs attention**, create its grower link, and switch to **हिन्दी**. The grower sees the missed turn and the estimated outage window. The **Activity log** records the changes.
+Open the address Vite prints. The read-only **Try interactive sample** link shows the fictional 17:15–18:30 outage and the comparison of 11 on-time turns with FrostTurn versus 9 by booking order. To test onboarding and writes, sign in through Vite and enter your own test records.
 
 The local API runs against an in-memory repository and provides a local test operator. Restarting the server clears local state. AWS uses Cognito for operator sign-in and DynamoDB for persistent plans and grower links.
 

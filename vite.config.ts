@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { createApi } from './server/api.ts';
 import { MemoryRepository } from './server/repository.ts';
 
@@ -8,7 +8,6 @@ function localApi(): Plugin {
   return {
     name: 'frostturn-local-api',
     configureServer(server) { server.middlewares.use(handle); },
-    configurePreviewServer(server) { server.middlewares.use(handle); },
   };
 
   function handle(incoming: import('node:http').IncomingMessage, outgoing: import('node:http').ServerResponse, next: () => void) {
@@ -35,4 +34,15 @@ function localApi(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [react(), localApi()] });
+export default defineConfig(({ command, mode, isPreview }) => {
+  if (command === 'build') {
+    const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
+    const forbidden = ['AUTH_BYPASS', 'MOCK_AUTH', 'IN_MEMORY', 'MEMORY_FALLBACK', 'LOCAL_AUTH', 'DEV_OPERATOR'];
+    for (const [name, value] of Object.entries(env)) {
+      const flag = name.replace(/^(?:VITE_)?(?:FROSTTURN_)?/, '');
+      if (forbidden.includes(flag) && !/^(?:false|0|off|no)?$/i.test(value ?? '')) throw new Error(`Production build blocked by ${name}.`);
+    }
+    if (mode !== 'production' || process.env.NODE_ENV === 'development') throw new Error('Only production mode may build FrostTurn.');
+  }
+  return { plugins: [react(), ...(command === 'serve' && !isPreview ? [localApi()] : [])] };
+});

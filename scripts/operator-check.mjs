@@ -9,11 +9,29 @@ try {
   const later = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
   const plotName = `East Plot ${Date.now().toString().slice(-5)}`;
   await page.goto(base);
-  await page.getByRole('button', { name: 'Operator sign in' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   if (process.env.FROSTTURN_OPERATOR_EMAIL) {
-    await page.getByRole('textbox', { name: /email|username/i }).filter({ visible: true }).first().fill(process.env.FROSTTURN_OPERATOR_EMAIL);
-    await page.locator('input[type="password"]:visible').fill(process.env.FROSTTURN_OPERATOR_PASSWORD ?? '');
-    await page.getByRole('button', { name: /^sign in$/i }).filter({ visible: true }).first().click();
+    const form = page.getByRole('dialog', { name: 'Sign in' });
+    await form.getByRole('textbox', { name: 'Email' }).fill(process.env.FROSTTURN_OPERATOR_EMAIL);
+    await form.getByLabel('Password', { exact: true }).fill(process.env.FROSTTURN_OPERATOR_PASSWORD ?? '');
+    await form.getByRole('button', { name: 'Sign in', exact: true }).click();
+  }
+  const setup = page.getByRole('heading', { name: 'Set up your pump shed' });
+  await setup.or(page.getByLabel('Schedule date')).first().waitFor();
+  if (await setup.isVisible()) {
+    await page.getByLabel('Display name').fill('Field Operator');
+    await page.getByLabel('Pump shed name').fill('East Shed');
+    await page.getByLabel('Village or block').fill('Bharatpur');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByLabel('Pump name').fill('East well');
+    await page.getByLabel('Pump opens').selectOption('600');
+    await page.getByLabel('Pump closes').selectOption('900');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    const csv = { name: 'plots.csv', mimeType: 'text/csv', buffer: Buffer.from('plot,crop,minutes,deadline\nNorthern Plot,Mustard,30,12:00') };
+    await page.getByLabel('Preview CSV import').setInputFiles(csv);
+    await page.getByRole('list', { name: 'Plots to save' }).getByText('Northern Plot').waitFor();
+    await page.getByRole('button', { name: 'Save workspace' }).click();
+    await page.getByRole('button', { name: /Northern Plot/ }).waitFor();
   }
   const day = page.getByLabel('Schedule date');
   await day.fill(tomorrow);
@@ -47,6 +65,13 @@ try {
   await day.fill(tomorrow);
   await page.getByRole('button', { name: new RegExp(plotName) }).waitFor();
   await page.reload();
+  if (process.env.FROSTTURN_OPERATOR_EMAIL) {
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Sign in' });
+    await form.getByRole('textbox', { name: 'Email' }).fill(process.env.FROSTTURN_OPERATOR_EMAIL);
+    await form.getByLabel('Password', { exact: true }).fill(process.env.FROSTTURN_OPERATOR_PASSWORD ?? '');
+    await form.getByRole('button', { name: 'Sign in', exact: true }).click();
+  }
   await day.fill(tomorrow);
   await page.getByRole('button', { name: new RegExp(plotName) }).waitFor();
   const grower = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -55,7 +80,13 @@ try {
   await grower.getByRole('button', { name: 'हिन्दी' }).click();
   await grower.getByText('चना', { exact: true }).waitFor();
   assert.match(await grower.locator('.grower-location').innerText(), /East well, Bharatpur/);
-  console.log('Passed operator sign-in, dated schedules, custom hours, editing, durable reload and the Hindi grower link.');
+  await page.getByRole('button', { name: 'Account settings' }).click();
+  await dialog.getByLabel('Display name').fill('East Shed Operator');
+  await dialog.getByRole('button', { name: 'Save profile' }).click();
+  await dialog.getByText('Profile saved.').waitFor();
+  await dialog.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.getByRole('heading', { name: 'Plan your shared pump turns' }).waitFor();
+  console.log('Passed sign-in, first-run CSV onboarding, dated schedules, request editing, durable reload, Hindi grower link, account settings and sign-out.');
 } finally {
   await browser.close();
 }

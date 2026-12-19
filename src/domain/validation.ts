@@ -12,11 +12,28 @@ export const planSettingsSchema = z.object({
   end: clock,
 }).refine(({ start, end }) => start < end, 'The pump must close after it opens.');
 
-const plotInput = z.object({
+export const plotInput = z.object({
   name: z.string().trim().min(2).max(42),
   crop: z.string().trim().min(2).max(30),
   minutes: z.number().int().min(SLOT_MINUTES).max(120).multipleOf(SLOT_MINUTES),
   deadline: clock.min(SLOT_MINUTES),
+});
+
+export const optionalPhone = z.string().trim().regex(/^(?:|\+[1-9]\d{7,14})$/, 'Use an international phone number such as +91 followed by the number.');
+export const workspaceSchema = z.object({
+  profile: z.object({
+    displayName: z.string().trim().min(2).max(60),
+    shed: z.string().trim().min(2).max(60),
+    village: z.string().trim().min(2).max(60),
+    phone: optionalPhone,
+    language: z.enum(['hi', 'en']),
+  }),
+  pump: planSettingsSchema,
+  plots: z.array(plotInput).max(14),
+}).refine(({ plots, pump }) => plots.every((plot) => plot.deadline > pump.start && plot.deadline <= pump.end), {
+  message: 'Every plot deadline must be inside the pump’s operating hours.',
+}).refine(({ plots }) => new Set(plots.map((plot) => plot.name.toLowerCase())).size === plots.length, {
+  message: 'Plot labels must be unique.',
 });
 
 const outageInput = z.object({ start: clock, end: clock, reason: z.string().trim().min(2).max(48) })
@@ -37,3 +54,4 @@ export type Command = z.infer<typeof commandSchema>;
 export type PlotInput = z.infer<typeof plotInput>;
 export type OutageInput = z.infer<typeof outageInput>;
 export type PlanSettings = z.infer<typeof planSettingsSchema>;
+export type OperatorWorkspace = z.infer<typeof workspaceSchema>;

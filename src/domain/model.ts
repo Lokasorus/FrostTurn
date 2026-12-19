@@ -48,7 +48,7 @@ export interface GrowerView {
   outages: Slot[];
 }
 
-export type OperatorAuthConfig = { mode: 'local' } | { mode: 'cognito'; authority: string; clientId: string; logoutUrl: string };
+export type OperatorAuthConfig = { mode: 'local' } | { mode: 'cognito'; poolId: string; clientId: string; logoutUrl: string };
 
 export function dateText(date: string, locale = 'en-IN') {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'Asia/Kolkata' }).format(new Date(`${date}T12:00:00+05:30`));

@@ -2,6 +2,8 @@
 
 ## Deploy
 
+The flagship branch needs explicit deployment approval. The existing `FrostTurnDemo` stack serves the live Mumbai site. Update that stack in place using the console path below. A separate CloudFormation stack creates a different endpoint, user pool, and table.
+
 Use temporary credentials for an AWS Management Console account with permissions to bootstrap CDK and deploy a stack. AWS Builder ID is for Builder Center and is a separate identity. This deployment is configured for Mumbai (`ap-south-1`) by default.
 
 1. Install Node.js 22 or later and AWS CLI v2. Use an existing named AWS profile or sign in with the console via `aws login --profile frostturn`. An existing IAM Identity Center profile can use `aws sso login --profile frostturn` instead. In AWS CloudShell, the console session already supplies temporary credentials.
@@ -43,7 +45,15 @@ Upload all files from `cdk.out/console-upload` at the staging bucket’s root. I
 
 ### Serve the site through API Gateway
 
-When AWS account verification blocks new CloudFront distributions, add `-c delivery=gateway` to synthesis or deployment. Explicit API Gateway routes for the site and assets read files from private S3 via Lambda. The application keeps one HTTPS origin, and hashed JavaScript and CSS get immutable cache headers. The API routes and DynamoDB storage work the same way in both deployment modes. After AWS clears CloudFront provisioning, a stack update can turn on the default `delivery=cloudfront` mode.
+API Gateway is the default delivery mode. Explicit routes serve the site and assets from private S3 via Lambda. Hashed JavaScript and CSS use immutable cache headers. After AWS confirms CloudFront provisioning, an approved stack update may add `-c enableCloudFront=true`. API Gateway remains the primary URL in either mode.
+
+### Cognito migration and rollback
+
+Keep the existing Cognito user pool, public app client, hosted login prefix and DynamoDB table in place. Review the change set and stop if it replaces the pool, client, API, or table. The app client adds `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH` with five-minute access tokens. Existing email addresses and verified subjects continue to own their original schedules. Operators sign in again after the update. New users receive a Cognito verification code and then complete FrostTurn onboarding.
+
+CDK sets `OPERATOR_POOL_ID`, `OPERATOR_CLIENT_ID`, `OPERATOR_LOGIN`, `TABLE_NAME`, and `FRONTEND_BUCKET` for Lambda. AWS supplies `AWS_REGION`. The app client has no client secret. The browser sends Cognito credentials and codes directly to Cognito over HTTPS. It keeps tokens in memory and refreshes before expiry, with a single retry when a private API returns 401. Full page reloads require signing in again. Cognito global sign-out revokes refresh tokens. Self-contained access JWTs may continue to verify until their five-minute expiry. See [Amazon Cognito GlobalSignOut behavior](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_GlobalSignOut.html).
+
+Verify email sign-up, resend, password reset, temporary password sign-in, global sign-out, and an existing operator schedule after updating. Roll back with CloudFormation if login or persistence checks fail. Keep the previous asset ZIPs for rollback. Phase 1 adds no Lambda IAM actions. Both API Gateway and Lambda verify access-token claims. The Lambda verifier fetches public JWKS from Cognito.
 
 ## Services
 
@@ -51,7 +61,7 @@ When AWS account verification blocks new CloudFront distributions, add `-c deliv
 | --- | --- |
 | Amazon CloudFront | In edge delivery mode, serves the app over HTTPS and forwards `/api/*` without caching responses. |
 | Amazon S3 | Stores the static build in a private bucket. The delivery mode grants access to CloudFront or the application’s Lambda function. |
-| Amazon API Gateway | Defines the five API paths and applies route-level throttles. In gateway delivery mode, also provides the HTTPS origin for the website. |
+| Amazon API Gateway | Routes public and operator API requests, applies route-level throttles, and provides the primary HTTPS origin. |
 | AWS Lambda | Validates, schedules, and serves requests. Stateless between invocations. |
 | Amazon Cognito | Provides managed operator sign-in and verified email registration. API Gateway validates access tokens on operator routes. |
 | Amazon DynamoDB | Stores versioned plans, looks up upcoming dates through an index, and expires grower links and sample sessions automatically. |
@@ -66,7 +76,7 @@ See [AWS account and Free Tier plan details](https://docs.aws.amazon.com/awsacco
 
 Each plan stores its plot requests, outages, completed slots, latest algorithm results, and up to 20 recent activity entries. Reading a schedule uses the stored results. Each change validates input, recalculates the schedule, and conditionally publishes exactly one new version. A stale writer receives HTTP 409 and the browser reloads the current schedule. There are no application-level locks or table scans.
 
-Authenticated plans use the verified Cognito subject and schedule date. Their records have no demo expiry. An index keyed by the operator's hashed subject lists upcoming dates without scanning the table. Separate sample sessions expire after seven days. Grower links use a random token hashed in storage. A link reads one plot and its pump outage information, with no operator access. Share URLs put the token in the browser fragment and send it to the API in the Authorization header. A production-workspace grower link expires seven days after the later of its creation or the schedule date.
+Authenticated plans use the verified Cognito subject and schedule date. Their records have no expiry. An index keyed by the operator's hashed subject lists upcoming dates without scanning the table. The `/sample` route uses static data in the browser. Grower links use a random token hashed in storage. A link reads one plot and its pump outage information. Share URLs put the token in the browser fragment and send it to the API in the Authorization header. A grower link expires seven days after the later of its creation or the schedule date.
 
 The scheduler uses a subset table. For each subset of pending requests, it remembers the earliest time that the pump can finish those requests. A later finish for the same set cannot make more future turns feasible. It chooses the largest feasible set, breaking ties in favor of older requests. Slots use 15-minute granularity. One plan holds at most 14 requests and 10 recorded outages. Completed turns and outage windows block scheduling capacity. The booking-order baseline processes requests in entry order with the same windows and deadlines.
 

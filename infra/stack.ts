@@ -62,16 +62,11 @@ export class FrostTurnStack extends Stack {
     const routes = [
       ['/api/health', [apigateway.HttpMethod.GET]],
       ['/api/config', [apigateway.HttpMethod.GET]],
-      ['/api/plans', [apigateway.HttpMethod.POST]],
-      ['/api/plan', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PATCH]],
-      ['/api/share', [apigateway.HttpMethod.POST]],
       ['/api/grower', [apigateway.HttpMethod.GET]],
     ] as const;
     const routeResources = routes.flatMap(([path, methods]) => gateway.addRoutes({ path, methods: [...methods], integration }));
-    if (props.delivery === 'gateway') {
-      for (const path of ['/', '/index.html', '/assets/{file}', '/fonts/{file}', '/mustard-field.webp']) {
-        routeResources.push(...gateway.addRoutes({ path, methods: [apigateway.HttpMethod.GET, apigateway.HttpMethod.HEAD], integration }));
-      }
+    for (const path of ['/', '/sample', '/index.html', '/assets/{file}', '/fonts/{file}', '/mustard-field.webp']) {
+      routeResources.push(...gateway.addRoutes({ path, methods: [apigateway.HttpMethod.GET, apigateway.HttpMethod.HEAD], integration }));
     }
 
     const operators = new cognito.UserPool(this, 'Operators', {
@@ -95,12 +90,10 @@ export class FrostTurnStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
     const stage = gateway.defaultStage?.node.defaultChild as apigateway.CfnStage;
-    stage.node.addDependency(...routeResources);
     stage.defaultRouteSettings = { throttlingRateLimit: 40, throttlingBurstLimit: 80 };
     // The route settings map is passed through as native CloudFormation properties.
     stage.routeSettings = {
-      'POST /api/plans': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
-      'POST /api/share': { ThrottlingRateLimit: 4, ThrottlingBurstLimit: 8 },
+      'POST /api/operator/share': { ThrottlingRateLimit: 4, ThrottlingBurstLimit: 8 },
     };
     stage.accessLogSettings = { destinationArn: accessLogs.logGroupArn, format: JSON.stringify({
       requestId: '$context.requestId', method: '$context.httpMethod', status: '$context.status',
@@ -114,10 +107,8 @@ export class FrostTurnStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
       autoDeleteObjects: true,
     });
-    if (props.delivery === 'gateway') {
-      handler.addEnvironment('FRONTEND_BUCKET', bucket.bucketName);
-      handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [bucket.arnForObjects('*')] }));
-    }
+    handler.addEnvironment('FRONTEND_BUCKET', bucket.bucketName);
+    handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [bucket.arnForObjects('*')] }));
 
     const edge = props.delivery === 'cloudfront' ? this.createDistribution(bucket, gateway, authOrigins) : undefined;
     new deployment.BucketDeployment(this, 'UploadFrontend', {
@@ -158,18 +149,23 @@ export class FrostTurnStack extends Stack {
     });
     budget.cfnOptions.condition = emailProvided;
 
-    const website = edge ? `https://${edge.distributionDomainName}` : gateway.apiEndpoint;
+    const website = gateway.apiEndpoint;
+    const siteOrigins = edge ? [website, `https://${edge.distributionDomainName}`] : [website];
     const operatorClient = operators.addClient('OperatorWeb', {
       generateSecret: false,
       preventUserExistenceErrors: true,
+      authFlows: { userSrp: true },
+      accessTokenValidity: Duration.minutes(5),
+      idTokenValidity: Duration.minutes(5),
+      refreshTokenValidity: Duration.days(1),
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL],
-        callbackUrls: [`${website}/`],
-        logoutUrls: [`${website}/`],
+        callbackUrls: siteOrigins.map((origin) => `${origin}/`),
+        logoutUrls: siteOrigins.map((origin) => `${origin}/`),
       },
     });
-    handler.addEnvironment('OPERATOR_ISSUER', issuer);
+    handler.addEnvironment('OPERATOR_POOL_ID', operators.userPoolId);
     handler.addEnvironment('OPERATOR_CLIENT_ID', operatorClient.userPoolClientId);
     handler.addEnvironment('OPERATOR_LOGIN', login.baseUrl());
     const operatorAuthorizer = new HttpJwtAuthorizer('OperatorAuthorizer', issuer, { jwtAudience: [operatorClient.userPoolClientId] });
@@ -177,12 +173,15 @@ export class FrostTurnStack extends Stack {
       ['/api/operator/plan', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PUT, apigateway.HttpMethod.PATCH]],
       ['/api/operator/share', [apigateway.HttpMethod.POST]],
       ['/api/operator/dates', [apigateway.HttpMethod.GET]],
+      ['/api/operator/profile', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PUT]],
     ] as const) {
-      gateway.addRoutes({ path, methods: [...methods], integration, authorizer: operatorAuthorizer, authorizationScopes: ['openid'] });
+      routeResources.push(...gateway.addRoutes({ path, methods: [...methods], integration, authorizer: operatorAuthorizer, authorizationScopes: ['aws.cognito.signin.user.admin'] }));
     }
+    stage.node.addDependency(...routeResources);
     new CfnOutput(this, 'WebsiteUrl', { value: website });
     new CfnOutput(this, 'HealthUrl', { value: `${website}/api/health` });
     new CfnOutput(this, 'PlanTable', { value: table.tableName });
+    if (edge) new CfnOutput(this, 'CloudFrontUrl', { value: `https://${edge.distributionDomainName}` });
   }
 
   private createDistribution(bucket: s3.Bucket, gateway: apigateway.HttpApi, authOrigins: string[]) {
@@ -207,6 +206,12 @@ export class FrostTurnStack extends Stack {
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         responseHeadersPolicy: securityHeaders,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        functionAssociations: [{
+          eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
+          function: new cloudfront.Function(this, 'SampleRoute', {
+            code: cloudfront.FunctionCode.fromInline("function handler(event) { var r = event.request; if (r.uri === '/sample') r.uri = '/index.html'; return r; }"),
+          }),
+        }],
       },
       additionalBehaviors: {
         'api/*': {

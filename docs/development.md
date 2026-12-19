@@ -19,6 +19,13 @@ Reproduce the local checks with `npm test`, `node scripts/browser-check.mjs`, an
 
 To include the DynamoDB integration test, [run DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html), set `FROSTTURN_DYNAMODB_LOCAL` to its loopback address, and rerun `npm test`. The test creates and removes an isolated table inside that local process.
 
+## Flagship Phase 1
+
+- Added a standalone `/sample` preview with fictional data and zero API requests. Kept real operator onboarding empty unless the operator enters or imports starter plots.
+- Replaced the hosted operator entry with Cognito SRP. The browser keeps tokens in memory and renews before expiry. The server checks the signature and Cognito claims independently of API Gateway. An operator signs in again after a full page reload, which preserves the selected date.
+- Verified 17 tests with DynamoDB Local, the production build, the auth-bypass rejection, and CDK synthesis. Playwright checked the read-only sample at 360 px and 1440 px, including the bundled Hindi font. The operator browser flow checked CSV onboarding, account settings, durable plans, and the Hindi grower link. Separate mocked Cognito calls exercised signup, email confirmation, and recovery.
+- Phase 1 is staged on `feat/flagship-v1`. Cognito delivery, production traffic, and an AWS update for this branch remain pending.
+
 ## Remaining challenge checkpoints
 
 The participant wants the project ready by **3:00 PM IST on Dec 20**. On Dec 19, aim to deploy to the authorized AWS account, verify the operator and grower workflows against the live URL, and resolve any defects on a real phone. On Dec 20, finish the AWS demo recording, writeup, and repository checks. The official event deadline is later on Dec 20. Use actual Git timestamps and commit substantive changes.
