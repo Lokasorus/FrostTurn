@@ -26,6 +26,13 @@ To include the DynamoDB integration test, [run DynamoDB Local](https://docs.aws.
 - Verified 17 tests with DynamoDB Local, the production build, the auth-bypass rejection, and CDK synthesis. Playwright checked the read-only sample at 360 px and 1440 px, including the bundled Hindi font. The operator browser flow checked CSV onboarding, account settings, durable plans, and the Hindi grower link. Separate mocked Cognito calls exercised signup, email confirmation, and recovery.
 - Phase 1 is staged on `feat/flagship-v1`. Cognito delivery, production traffic, and an AWS update for this branch remain pending.
 
+## Flagship Phase 2
+
+- Verified reusable pumps, directory search and import, copy from the previous schedule, and the same-pump fairness lookback. The solver breaks ties by minutes served, deadline slack, then stable ID. The sample outage still yields 11 of 12 turns versus 9 of 12 by booking order.
+- New schedules are drafts. A publish stores the snapshot a grower can read. Draft edits and the pure outage simulation leave that snapshot intact. Old operator data remains available under the primary pump.
+- Added DynamoDB transactions for compare-and-set, immutable audit records, and 24-hour idempotency receipts for structured operator mutations. Secure link re-reveal is carried into Phase 3.
+- Verified 21 tests with DynamoDB Local and passed the build, synthesis, and both Playwright scripts. The operator flow exercised onboarded data, directory selection, two pumps, copying a previous date, publishing, an individual Hindi grower link, and the audit view.
+
 ## Remaining challenge checkpoints
 
 The participant wants the project ready by **3:00 PM IST on Dec 20**. On Dec 19, aim to deploy to the authorized AWS account, verify the operator and grower workflows against the live URL, and resolve any defects on a real phone. On Dec 20, finish the AWS demo recording, writeup, and repository checks. The official event deadline is later on Dec 20. Use actual Git timestamps and commit substantive changes.

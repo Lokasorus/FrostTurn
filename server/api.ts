@@ -1,14 +1,13 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { commandSchema, operatorDate, planSettingsSchema, workspaceSchema } from '../src/domain/validation.ts';
-import { applyCommand, emptyPlan, PlanError, samplePlan, viewPlan } from '../src/domain/plan.ts';
-import { todayInIndia, type OperatorAuthConfig } from '../src/domain/model.ts';
+import { commandSchema } from '../src/domain/validation.ts';
+import { applyCommand, PlanError, samplePlan, viewPlan } from '../src/domain/plan.ts';
+import type { OperatorAuthConfig } from '../src/domain/model.ts';
 import type { Repository } from './repository.ts';
+import { operatorRoute, publishedPlan } from './operator.ts';
 
 const requestSchema = z.object({ version: z.number().int().positive(), command: commandSchema });
 const shareSchema = z.object({ plotId: z.string().min(1).max(36) });
-const profileSchema = z.object({ version: z.number().int().nonnegative(), workspace: workspaceSchema });
-const planCreateSchema = planSettingsSchema.and(z.object({ useStarterPlots: z.boolean().optional() }));
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const maxBodyBytes = 8192;
 
@@ -21,7 +20,12 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
-    const reply = (status: number, body: object) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Request-Id': requestId } });
+    const reply = (status: number, body: object, extra?: HeadersInit) => {
+      const headers = new Headers(extra);
+      headers.set('Cache-Control', 'no-store');
+      headers.set('X-Request-Id', requestId);
+      return Response.json(status >= 400 ? { ...body, requestId } : body, { status, headers });
+    };
     const fail = (status: number, error: string, code = ({ 400: 'INVALID_INPUT', 401: 'SIGN_IN_REQUIRED', 404: 'NOT_FOUND', 409: 'VERSION_CONFLICT', 500: 'STORAGE_FAILURE', 503: 'TEMPORARILY_UNAVAILABLE' } as Record<number, string>)[status]) => reply(status, { error, code, requestId });
 
     async function readBody() {
@@ -43,82 +47,56 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
 
       const token = request.headers.get('authorization')?.replace(/^Bearer /i, '') ?? '';
       if (path === '/api/grower' && method === 'GET') {
-        if (!tokenPattern.test(token)) return fail(401, 'Open a valid grower link.');
+        if (!tokenPattern.test(token)) return fail(404, 'This grower link has expired or is unavailable.');
         const share = await repository.get(keyFor('SHARE', token));
         if (share?.kind !== 'share') return fail(404, 'This grower link has expired or is unavailable.');
         const source = await repository.get(share.planKey);
         if (source?.kind !== 'plan') return fail(404, 'This grower link has expired or is unavailable.');
-        const plot = source.plan.plots.find((entry) => entry.id === share.plotId);
-        if (!plot) return fail(404, 'This plot is no longer in the plan.');
-        const slot = source.plan.optimized.bookings.find((entry) => entry.plotId === plot.id);
+        const plan = publishedPlan(source);
+        const plot = plan?.plots.find((entry) => entry.id === share.plotId);
+        if (!plan || !plot) return fail(404, 'This grower link has expired or is unavailable.');
+        const slot = plan.optimized.bookings.find((entry) => entry.plotId === plot.id);
         return reply(200, {
-          plot,
-          date: source.plan.date,
-          pump: source.plan.settings?.pump,
-          location: source.plan.settings?.location,
+          plot: { id: plot.id, name: plot.name, crop: plot.crop, minutes: plot.minutes, deadline: plot.deadline },
+          date: plan.date,
+          pump: plan.settings?.pump,
+          location: plan.settings?.location,
           booking: slot ? { start: slot.start, end: slot.end } : null,
-          completed: source.plan.completed.some((entry) => entry.plotId === plot.id),
-          updatedAt: source.plan.activity[0]?.at ?? null,
-          outages: source.plan.outages.map(({ start, end }) => ({ start, end })),
+          completed: plan.completed.some((entry) => entry.plotId === plot.id),
+          updatedAt: plan.activity[0]?.at ?? null,
+          outages: plan.outages.map(({ start, end }) => ({ start, end })),
+          reason: plan.reasons?.[plot.id],
+        });
+      }
+      if (path === '/api/grower') return fail(405, 'Grower access is read-only.', 'METHOD_NOT_ALLOWED');
+
+      if (path.startsWith('/api/operator/')) {
+        if (!operatorId) return fail(401, 'Sign in to open your pump workspace.');
+        return await operatorRoute(repository, request, operatorId, reply, fail, readBody, async (current, key, plotId, commit) => {
+          const published = publishedPlan(current);
+          if (!published?.plots.some((plot) => plot.id === plotId)) return fail(409, 'Publish the schedule before sharing this plot.', 'PUBLISH_REQUIRED');
+          const shareToken = randomBytes(32).toString('base64url');
+          const date = published.date;
+          const scheduleDay = date ? Date.parse(`${date}T00:00:00+05:30`) : Date.now();
+          const expiresAt = Math.floor(Math.max(scheduleDay, Date.now()) / 1000) + 7 * 86400;
+          return await commit([{
+            key: keyFor('SHARE', shareToken), record: { kind: 'share', planKey: key, plotId, expiresAt },
+          }], 'LINK_ISSUED', plotId, {}, { planVersion: published.version }, 201, { token: shareToken }, false)
+            ?? fail(503, 'Try creating the grower link again.');
         });
       }
 
-      const isOperator = path.startsWith('/api/operator/');
-      const action = isOperator ? path.replace('/api/operator/', '/api/') : path;
-      let key: string;
-      if (isOperator) {
-        if (!operatorId) return fail(401, 'Sign in to open your pump workspace.');
-        const operator = keyFor('OPERATOR', operatorId);
-        const profileKey = `${operator}#PROFILE`;
-        if (action === '/api/profile') {
-          if (method === 'GET') {
-            const record = await repository.get(profileKey);
-            return reply(200, { profile: record?.kind === 'profile' ? { version: record.version, workspace: record.workspace } : null });
-          }
-          if (method !== 'PUT') return fail(405, 'Use GET or PUT to manage the operator profile.', 'METHOD_NOT_ALLOWED');
-          const payload = profileSchema.safeParse(await readBody());
-          if (!payload.success) return fail(400, payload.error.issues[0]?.message ?? 'Enter valid workspace details.');
-          const { version, workspace } = payload.data;
-          const next = { kind: 'profile' as const, version: version + 1, workspace };
-          const saved = version === 0 ? await repository.create(profileKey, next) : await repository.updateProfile(profileKey, version, next);
-          return saved ? reply(version ? 200 : 201, { profile: { version: next.version, workspace } })
-            : fail(409, 'Your profile changed in another tab. Reload it before making changes.');
-        }
-        if (action === '/api/dates' && method === 'GET') return reply(200, { dates: await repository.upcomingDates(operator, todayInIndia()) });
-        const date = operatorDate.safeParse(url.searchParams.get('date'));
-        if (!date.success) return fail(400, 'Choose a valid schedule date.');
-        key = `${operator}#${date.data}`;
-        if (action === '/api/plan' && method === 'PUT') {
-          const input = planCreateSchema.safeParse(await readBody());
-          if (!input.success) return fail(400, input.error.issues[0]?.message ?? 'Enter valid pump details.');
-          const { useStarterPlots, ...settings } = input.data;
-          let next = emptyPlan(date.data, settings);
-          if (useStarterPlots) {
-            const profile = await repository.get(profileKey);
-            if (profile?.kind !== 'profile') return fail(400, 'Save the workspace before adding its starter plots.');
-            for (const plot of profile.workspace.plots) next = applyCommand(next, { type: 'add', plot }, randomUUID(), new Date().toISOString());
-          }
-          const plan = viewPlan(next);
-          if (await repository.create(key, { kind: 'plan', operator, plan })) return reply(201, { plan });
-          const existing = await repository.get(key);
-          return existing?.kind === 'plan' ? reply(200, { plan: existing.plan }) : fail(409, 'Reload this date before creating its schedule.');
-        }
-      } else {
-        if (!enableLegacyTestSessions) return fail(404, 'This FrostTurn route does not exist.');
-        if (!tokenPattern.test(token)) return fail(401, 'Open a valid FrostTurn session.');
-        key = keyFor('PLAN', token);
-      }
-
+      if (!enableLegacyTestSessions) return fail(404, 'This FrostTurn route does not exist.');
+      if (!tokenPattern.test(token)) return fail(401, 'Open a valid test session.');
+      const key = keyFor('PLAN', token);
       const current = await repository.get(key);
-      if (isOperator && action === '/api/plan' && method === 'GET') return reply(200, { plan: current?.kind === 'plan' ? current.plan : null });
-      if (current?.kind !== 'plan') return fail(404, 'This plan has expired. Open a new demo plan.');
-      if (action === '/api/plan' && method === 'GET') return reply(200, { plan: current.plan });
+      if (current?.kind !== 'plan') return fail(404, 'This test plan is unavailable.');
+      if (path === '/api/plan' && method === 'GET') return reply(200, { plan: current.plan });
 
-      if (action === '/api/plan' && method === 'PATCH') {
+      if (path === '/api/plan' && method === 'PATCH') {
         const payload = requestSchema.safeParse(await readBody());
         if (!payload.success) return fail(400, payload.error.issues[0]?.message ?? 'Invalid update.');
         const { version, command } = payload.data;
-        if (isOperator && command.type === 'reset') return fail(400, 'Reset is available only in the sample plan.');
         const conflict = () => fail(409, 'The plan changed in another view. The latest schedule has been loaded. Review it and try again.');
         if (version !== current.plan.version) return conflict();
         const plan = viewPlan(applyCommand(current.plan, command, randomUUID(), new Date().toISOString()));
@@ -126,7 +104,7 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
         return reply(200, { plan });
       }
 
-      if (action === '/api/share' && method === 'POST') {
+      if (path === '/api/share' && method === 'POST') {
         const payload = shareSchema.safeParse(await readBody());
         if (!payload.success) return fail(400, 'Choose a plot to share.');
         const { plotId } = payload.data;

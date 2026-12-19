@@ -1,6 +1,7 @@
 import { plotInput, type PlotInput } from './validation';
+import { directoryInput, type DirectoryInput } from './workspace';
 
-export function parsePlotCsv(contents: string): PlotInput[] {
+function csvRows(contents: string): string[][] {
   const rows: string[][] = [];
   const input = contents.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   let row: string[] = [];
@@ -25,6 +26,13 @@ export function parsePlotCsv(contents: string): PlotInput[] {
     }
   }
   if (quoted) throw new Error('A CSV field has an unclosed quote.');
+  return rows;
+}
+
+const unsafe = (value: string) => /^\s*[=+@-]|^[\t\r]/.test(value);
+
+export function parsePlotCsv(contents: string): PlotInput[] {
+  const rows = csvRows(contents);
   if (rows.shift()?.map((value) => value.trim().toLowerCase()).join(',') !== 'plot,crop,minutes,deadline') {
     throw new Error('Use the header plot,crop,minutes,deadline. Enter deadlines as HH:MM IST.');
   }
@@ -34,8 +42,25 @@ export function parsePlotCsv(contents: string): PlotInput[] {
     const match = /^(?:([01]\d|2[0-3]):([0-5]\d)|(24):00)$/.exec(due?.trim() ?? '');
     const deadline = match ? Number(match[1] ?? match[3]) * 60 + Number(match[2] ?? 0) : NaN;
     const plot = plotInput.safeParse({ name, crop, minutes: Number(minutes), deadline });
-    if (!plot.success || rest.length || [name, crop].some((value) => /^\s*[=+@-]|^[\t\r]/.test(value))) throw new Error(`Check the fields on CSV row ${index + 2}.`);
+    if (!plot.success || rest.length || [name, crop].some(unsafe)) throw new Error(`Check the fields on CSV row ${index + 2}.`);
     const label = plot.data.name.toLowerCase();
+    if (labels.has(label)) throw new Error(`Duplicate plot on CSV row ${index + 2}.`);
+    labels.add(label);
+    return plot.data;
+  });
+}
+
+export function parseDirectoryCsv(contents: string): DirectoryInput[] {
+  const rows = csvRows(contents);
+  if (rows.shift()?.map((value) => value.trim().toLowerCase()).join(',') !== 'plot,grower,crop,phone,language,minutes,notes') {
+    throw new Error('Use this header: plot,grower,crop,phone,language,minutes,notes');
+  }
+  if (!rows.length || rows.length > 14) throw new Error('Import between 1 and 14 plots at a time.');
+  const labels = new Set<string>();
+  return rows.map(([name, grower, crop, phone, language, minutes, notes, ...rest], index) => {
+    const plot = directoryInput.safeParse({ name, grower, crop, phone, language: language?.trim().toLowerCase(), minutes: Number(minutes), notes });
+    if (!plot.success || rest.length || [name, grower, crop, notes].some(unsafe)) throw new Error(`Check the fields on CSV row ${index + 2}.`);
+    const label = plot.data.name.normalize('NFKC').toLowerCase();
     if (labels.has(label)) throw new Error(`Duplicate plot on CSV row ${index + 2}.`);
     labels.add(label);
     return plot.data;

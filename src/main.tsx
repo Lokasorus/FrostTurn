@@ -10,6 +10,8 @@ import { Sample } from './Sample';
 import { SignIn } from './SignIn';
 import { todayInIndia } from './domain/model';
 import { operatorDate, type OperatorWorkspace } from './domain/validation';
+import { FIRST_PUMP_ID, type Pump } from './domain/workspace';
+import { PumpManager } from './FieldTools';
 import './styles.css';
 
 function subscribeToLinkChange(listener: () => void) {
@@ -41,12 +43,22 @@ function SignedIn({ session, token }: { session: OperatorSession; token: string 
   latest.current = token;
   const [profile, setProfile] = useState<WorkspaceProfile | null | undefined>(undefined);
   const [account, setAccount] = useState(false);
+  const [pumps, setPumps] = useState<Pump[]>([]);
+  const [pumpId, setPumpId] = useState(() => new URLSearchParams(location.search).get('pump') ?? FIRST_PUMP_ID);
+  const [pumpCursor, setPumpCursor] = useState<string | null>(null);
+  const [managingPumps, setManagingPumps] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   async function openWorkspace() {
     setError('');
-    try { setProfile((await operatorApi(latest.current, '').profile()).profile); }
+    try {
+      const service = operatorApi(latest.current, '');
+      const [{ profile: saved }, available] = await Promise.all([service.profile(), service.pumps()]);
+      setPumps(available.pumps);
+      setPumpCursor(available.cursor);
+      setProfile(saved);
+    }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not load your workspace.'); }
   }
 
@@ -57,6 +69,22 @@ function SignedIn({ session, token }: { session: OperatorSession; token: string 
     url.searchParams.set('date', value);
     history.replaceState(null, '', url);
     setDate(value);
+  }
+
+  function selectPump(value: string) {
+    const url = new URL(location.href);
+    url.searchParams.set('pump', value);
+    history.replaceState(null, '', url);
+    setPumpId(value);
+  }
+
+  async function morePumps() {
+    if (!pumpCursor) return;
+    try {
+      const page = await operatorApi(latest.current, '').pumps(pumpCursor);
+      setPumps((current) => [...new Map([...current, ...page.pumps].map((pump) => [pump.id, pump])).values()]);
+      setPumpCursor(page.cursor);
+    } catch (failure) { setError((failure as Error).message); }
   }
 
   async function setup(workspace: OperatorWorkspace) {
@@ -70,7 +98,10 @@ function SignedIn({ session, token }: { session: OperatorSession; token: string 
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save your workspace.');
     } finally {
-      if (saved) setProfile(saved);
+      if (saved) {
+        setProfile(saved);
+        setPumps([{ id: FIRST_PUMP_ID, version: 0, archived: false, settings: saved.workspace.pump }]);
+      }
       setBusy(false);
     }
   }
@@ -79,10 +110,18 @@ function SignedIn({ session, token }: { session: OperatorSession; token: string 
     {error ? <div className="error-banner" role="alert">{error}<button className="button secondary" onClick={() => void openWorkspace()}>Retry</button></div> : <p role="status">Opening your workspace…</p>}
   </main>;
   if (!profile) return <Onboarding name={session.name} busy={busy} error={error} save={(details) => void setup(details)} signOut={() => void session.signOut().catch(() => setError('Could not sign out. Try again.'))} />;
+  const pump = pumps.find((entry) => entry.id === pumpId) ?? pumps.find((entry) => !entry.archived) ?? pumps[0];
+  if (!pump) return <p className="error-banner" role="alert">The pump list is unavailable. Refresh your workspace.</p>;
   return <>
     {error && <p className="error-banner" role="alert">{error}</p>}
-    <App key={date} token={token} profile={profile} account={() => setAccount(true)} date={date} setDate={selectDate} />
+    <App key={`${pump.id}/${date}`} token={token} profile={profile} account={() => setAccount(true)} date={date} setDate={selectDate}
+      pump={pump} pumps={pumps} changePump={selectPump} managePumps={() => setManagingPumps(true)} />
     {account && <Account token={token} profile={profile} setProfile={setProfile} close={() => setAccount(false)} session={session} />}
+    {managingPumps && <PumpManager token={token} selected={pump} pumps={pumps} close={() => setManagingPumps(false)}
+      loadMore={pumpCursor ? () => void morePumps() : undefined} setPump={(updated) => {
+        setPumps((current) => [...new Map([...current, updated].map((entry) => [entry.id, entry])).values()]);
+        selectPump(updated.id);
+      }} />}
   </>;
 }
 

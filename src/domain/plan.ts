@@ -22,8 +22,8 @@ export function samplePlan(): Plan {
   };
 }
 
-export function emptyPlan(date: string, settings: PlanSettings): Plan {
-  return { date, settings, version: 1, plots: [], outages: [], completed: [], activity: [] };
+export function emptyPlan(date: string, settings: PlanSettings, pumpId?: string): Plan {
+  return { date, settings, ...(pumpId ? { pumpId, status: 'DRAFT' as const } : {}), version: 1, plots: [], outages: [], completed: [], activity: [] };
 }
 
 export function viewPlan(plan: Plan): PlanView {
@@ -34,18 +34,33 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
   const parsed = commandSchema.safeParse(input);
   if (!parsed.success) throw new PlanError(parsed.error.issues[0]?.message ?? 'Invalid plan update.');
   const command = parsed.data;
+  if (plan.status === 'COMPLETED') throw new PlanError('This schedule is closed.');
   const next = { ...plan, version: plan.version + 1 };
   const { start, end } = plan.settings ?? DEFAULT_SETTINGS;
   let message: string;
   switch (command.type) {
     case 'outage':
+    case 'edit-outage': {
+      const editing = command.type === 'edit-outage';
+      if (editing && !plan.outages.some((slot) => slot.id === command.id && !slot.resolved)) throw new PlanError('The outage is unavailable or already resolved.');
+      const otherOutages = editing ? plan.outages.filter((slot) => slot.id !== command.id) : plan.outages;
       if (command.outage.start < start || command.outage.end > end) throw new PlanError('Enter an outage within this plan’s pumping hours.');
-      if (plan.outages.length >= 10) throw new PlanError('This plan already has 10 outages.');
+      if (otherOutages.length >= 10) throw new PlanError('This plan already has 10 outages.');
       if (plan.completed.some((slot) => overlaps(slot, command.outage))) throw new PlanError('An outage cannot cover a completed turn.');
-      if (plan.outages.some((slot) => overlaps(slot, command.outage))) throw new PlanError('This overlaps an outage already recorded.');
-      next.outages = [...plan.outages, { ...command.outage, id }].sort((a, b) => a.start - b.start);
-      message = `Outage recorded for ${clockText(command.outage.start)}–${clockText(command.outage.end)}`;
+      next.outages = [...otherOutages, { ...command.outage, id: editing ? command.id : id }].sort((a, b) => a.start - b.start);
+      message = `Outage ${editing ? 'updated' : 'recorded'} for ${clockText(command.outage.start)}–${clockText(command.outage.end)}`;
       break;
+    }
+    case 'resolve-outage': {
+      const outage = plan.outages.find((slot) => slot.id === command.id && !slot.resolved);
+      if (!outage) throw new PlanError('That outage is unavailable or already resolved.');
+      const resolved = { ...outage, end: command.end, resolved: true };
+      if (resolved.end <= resolved.start || resolved.end > end) throw new PlanError('Enter a restoration time after the outage start and within pump hours.');
+      if (plan.completed.some((slot) => overlaps(slot, resolved))) throw new PlanError('The outage cannot cover a completed turn.');
+      next.outages = plan.outages.map((slot) => slot.id === resolved.id ? resolved : slot);
+      message = `Power restored at ${clockText(resolved.end)}`;
+      break;
+    }
     case 'clear-outage': {
       if (!plan.outages.some((outage) => outage.id === command.id)) throw new PlanError('That outage has already been removed.');
       next.outages = plan.outages.filter((outage) => outage.id !== command.id);
@@ -63,7 +78,7 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
       const plot = plan.plots.find((entry) => entry.id === command.id);
       if (!plot) throw new PlanError('That request has already been removed.');
       if (plan.completed.some((booking) => booking.plotId === plot.id)) throw new PlanError('A completed turn cannot be edited.');
-      next.plots = plan.plots.map((entry) => entry.id === plot.id ? { ...command.plot, id: plot.id } : entry);
+      next.plots = plan.plots.map((entry) => entry.id === plot.id ? { ...entry, ...command.plot } : entry);
       message = `Request updated for ${command.plot.name}`;
       break;
     }
@@ -97,6 +112,18 @@ export function applyCommand(plan: Plan, input: Command, id: string, at: string)
       message = `Turn completed for ${plot.name}`;
       break;
     }
+    case 'publish':
+      next.status = plan.outages.some((outage) => !outage.resolved) ? 'OUTAGE_ACTIVE' : 'PUBLISHED';
+      next.publishedVersion = next.version;
+      message = 'Schedule published';
+      break;
+    case 'close-plan':
+      if (!plan.publishedVersion) throw new PlanError('Publish the schedule before closing it.');
+      if (plan.outages.some((outage) => !outage.resolved)) throw new PlanError('Resolve recorded outages before closing this schedule.');
+      next.status = 'COMPLETED';
+      next.publishedVersion = next.version;
+      message = 'Schedule closed';
+      break;
     case 'reset':
       Object.assign(next, samplePlan(), { version: next.version });
       message = 'Sample plan restored';

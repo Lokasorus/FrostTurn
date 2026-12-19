@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Activity, ArrowDownUp, CalendarDays, CalendarRange, Check, CircleAlert, Clock3, Droplets, ListChecks, MapPin, Plus, Search, Settings2, Sprout, ZapOff } from 'lucide-react';
 import { ApiError, operatorApi, type WorkspaceProfile } from './client';
 import { OutageForm, PanelDialog, PlotDetails, RequestForm, SettingsForm } from './Dialogs';
+import { AuditLog, Directory } from './FieldTools';
 import { StatusRail, Timeline, type Strategy } from './Timeline';
 import { REQUEST_LIMIT, clockText, dateText, todayInIndia, type Command, type PlanSettings, type PlanView, type Plot } from './domain/model';
+import type { DirectoryPlot, Pump } from './domain/workspace';
 
 type Section = 'plan' | 'requests' | 'activity';
-type Dialog = { type: 'outage' | 'request' | 'create' | 'settings' } | { type: 'plot' | 'edit'; id: string };
+type Dialog = { type: 'outage' | 'request' | 'create' | 'settings' | 'directory' | 'picker' | 'audit' | 'close-plan' } | { type: 'plot' | 'edit'; id: string };
 const sections = [
   { id: 'plan', label: 'Pump plan', icon: CalendarRange },
   { id: 'requests', label: 'Plot requests', icon: ListChecks },
@@ -32,7 +34,10 @@ function ActivityLog({ plan }: { plan: PlanView }) {
   </section>;
 }
 
-export function App({ token, profile, account, date, setDate }: { token: string; profile: WorkspaceProfile; account: () => void; date: string; setDate: (date: string) => void }) {
+export function App({ token, profile, account, date, setDate, pump: selectedPump, pumps, changePump, managePumps }: {
+  token: string; profile: WorkspaceProfile; account: () => void; date: string; setDate: (date: string) => void;
+  pump: Pump; pumps: Pump[]; changePump: (id: string) => void; managePumps: () => void;
+}) {
   const [section, setSection] = useState<Section>('plan');
   const [strategy, setStrategy] = useState<Strategy>('optimized');
   const [plan, setPlan] = useState<PlanView | null>(null);
@@ -42,25 +47,36 @@ export function App({ token, profile, account, date, setDate }: { token: string;
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [upcoming, setUpcoming] = useState<string[]>([]);
+  const [directory, setDirectory] = useState<DirectoryPlot>();
+  const [copyPrevious, setCopyPrevious] = useState(false);
+  const [conflict, setConflict] = useState<ApiError['details']>();
+  const [fairness, setFairness] = useState<Array<{ id: string; missedYesterday: boolean; missedLast7Days: number }>>([]);
+  const pumpId = selectedPump.id;
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      setPlan((await operatorApi(token, date).plan()).plan);
+      setPlan((await operatorApi(token, date, pumpId).plan()).plan);
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not load your plan.'); }
     finally { setLoading(false); }
-  }, [date, token]);
+  }, [date, token, pumpId]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     let active = true;
-    void operatorApi(token, date).dates().then(({ dates }) => { if (active) setUpcoming(dates); }).catch(() => {});
+    void operatorApi(token, date, pumpId).dates().then(({ dates }) => { if (active) setUpcoming(dates); }).catch(() => {});
     return () => { active = false; };
-  }, [token, date]);
+  }, [token, date, pumpId]);
+  useEffect(() => {
+    if (dialog?.type !== 'plot') return;
+    let active = true;
+    void operatorApi(token, date, pumpId).fairness().then(({ plots }) => { if (active) setFairness(plots); }).catch(() => {});
+    return () => { active = false; };
+  }, [dialog, token, date, pumpId, plan?.version]);
 
   function open(next: Dialog) { setError(''); setDialog(next); }
-  function close() { if (!busy) { setDialog(null); setError(''); } }
+  function close() { if (!busy) { setDialog(null); setError(''); setConflict(undefined); } }
   function select(plot: Plot) { open({ type: 'plot', id: plot.id }); }
 
   async function update(command: Command) {
@@ -68,24 +84,33 @@ export function App({ token, profile, account, date, setDate }: { token: string;
     setBusy(true);
     setError('');
     try {
-      const { plan: updated } = await operatorApi(token, date).update(plan.version, command);
+      const { plan: updated } = await operatorApi(token, date, pumpId).update(plan.version, command);
       setPlan(updated);
       setNotice(updated.activity[0]?.message ?? 'Plan updated');
-      if (command.type === 'outage') { setSection('plan'); setStrategy('optimized'); }
+      if (['outage', 'edit-outage', 'resolve-outage'].includes(command.type)) { setSection('plan'); setStrategy('optimized'); }
       setDialog(null);
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 409) {
-        try { setPlan((await operatorApi(token, date).plan()).plan); }
-        catch { setError('The plan changed. Reload the page before you try again.'); return; }
-      }
+      if (failure instanceof ApiError && failure.code === 'VERSION_CONFLICT') setConflict(failure.details);
       setError(failure instanceof Error ? failure.message : 'Could not update the plan.');
     } finally { setBusy(false); }
+  }
+
+  async function reloadConflict(keepForm: boolean) {
+    setBusy(true);
+    try {
+      setPlan((await operatorApi(token, date, pumpId).plan()).plan);
+      setConflict(undefined);
+      setError('');
+      if (!keepForm) setDialog(null);
+      else setNotice('Latest schedule loaded. Review the form before applying your change again.');
+    } catch (failure) { setError((failure as Error).message); }
+    finally { setBusy(false); }
   }
 
   async function createShare(plotId: string) {
     setError('');
     try {
-      const share = await operatorApi(token, date).share(plotId);
+      const share = await operatorApi(token, date, pumpId).share(plotId);
       return `${location.origin}/?lang=${profile.workspace.profile.language}#grower=${share.token}`;
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not create the grower link.'); return null; }
   }
@@ -95,7 +120,7 @@ export function App({ token, profile, account, date, setDate }: { token: string;
     setBusy(true);
     setError('');
     try {
-      setPlan((await operatorApi(token, date).create(settings, false)).plan);
+      setPlan((await operatorApi(token, date, pumpId).create(settings, false, copyPrevious)).plan);
       if (date >= todayInIndia()) setUpcoming((dates) => [...new Set([...dates, date])].sort().slice(0, 15));
       setNotice('Schedule opened');
       setDialog(null);
@@ -104,15 +129,26 @@ export function App({ token, profile, account, date, setDate }: { token: string;
   }
 
   const selected = dialog?.type === 'plot' || dialog?.type === 'edit' ? plan?.plots.find((plot) => plot.id === dialog.id) : null;
-  const titles = { outage: 'Report a pump outage', request: 'Add a plot request', edit: 'Edit plot request', create: 'Create a daily schedule', settings: 'Edit pump details', plot: selected?.name ?? 'Plot unavailable' };
-  const pump = plan?.settings ?? profile.workspace.pump;
+  const titles = { outage: 'Report a pump outage', request: 'Add a plot request', edit: 'Edit plot request', create: copyPrevious ? 'Copy previous schedule' : 'Create a daily schedule', settings: 'Edit pump details', plot: selected?.name ?? 'Plot unavailable', directory: 'Grower and plot directory', picker: 'Choose a directory plot', audit: 'Workspace activity', 'close-plan': 'Close this schedule?' };
+  const pump = plan?.settings ?? selectedPump.settings;
+  const closed = plan?.status === 'COMPLETED';
+  const dirty = Boolean(plan && (plan.status === 'DRAFT' || (plan.publishedVersion && plan.version !== plan.publishedVersion)));
+  const status = { DRAFT: 'Draft', PUBLISHED: 'Published', OUTAGE_ACTIVE: 'Outage active', COMPLETED: 'Completed' }[plan?.status ?? 'PUBLISHED'];
+  const conflictBanner = conflict && <div className="error-banner conflict-banner" role="alert">
+    <div><strong>Another view saved this schedule</strong><p>{conflict.updatedBy ?? 'Operator'} · Version {conflict.currentVersion}{conflict.updatedAt ? ` · ${new Date(conflict.updatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST` : ''}</p>
+      {conflict.currentSummary && <p>{conflict.currentSummary.requests} plot requests · {conflict.currentSummary.onTime} on-time turns</p>}
+    </div><div className="detail-actions"><button className="button secondary" disabled={busy} onClick={() => void reloadConflict(false)}>Reload latest</button>
+      {dialog && <button className="button secondary" disabled={busy} onClick={() => void reloadConflict(true)}>Review and reapply</button>}</div>
+  </div>;
   const heading = section === 'plan' ? 'Pump workspace' : section === 'requests' ? 'Plot requests' : 'Activity log';
 
   return <div className="app-shell">
     <a className="skip-link" href="#main">Skip to pump workspace</a>
     <aside className="sidebar">
       <a className="brand" href="/" aria-label="FrostTurn home"><span className="brand-mark"><Droplets size={21} /></span><span>FrostTurn<small>Pump scheduling</small></span></a>
-      <nav aria-label="Workspace sections">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}><Icon size={19} /><span>{label}</span></button>)}</nav>
+      <nav aria-label="Workspace sections">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}><Icon size={19} /><span>{label}</span></button>)}
+        <button type="button" onClick={() => open({ type: 'directory' })}><Sprout size={19} /><span>Plot directory</span></button>
+      </nav>
       <div className="sidebar-footer"><div className="pump-mark"><Sprout size={20} /></div><span><strong>{profile.workspace.profile.shed}</strong><small>{profile.workspace.profile.village}</small></span></div>
     </aside>
     <div className="workspace">
@@ -120,42 +156,57 @@ export function App({ token, profile, account, date, setDate }: { token: string;
         <button className="button secondary" onClick={account}><Settings2 size={16} />Account settings</button>
       </div></header>
       <main id="main" className="content" tabIndex={-1}>
-        <div className="page-heading"><div><h1>{heading}</h1><p>{dateText(date)}</p></div>{plan && <div className="page-actions"><button className="button secondary" disabled={plan.plots.length >= REQUEST_LIMIT || busy} onClick={() => open({ type: 'request' })}><Plus size={19} />Add request</button><button className="button primary" disabled={busy} onClick={() => open({ type: 'outage' })}><ZapOff size={18} />Report outage</button></div>}</div>
+        <div className="page-heading"><div><h1>{heading}</h1><p>{dateText(date)}</p></div>{plan && !closed && <div className="page-actions"><button className="button secondary" disabled={plan.plots.length >= REQUEST_LIMIT || busy} onClick={() => { setDirectory(undefined); open({ type: 'request' }); }}><Plus size={19} />Add request</button><button className="button primary" disabled={busy} onClick={() => open({ type: 'outage' })}><ZapOff size={18} />Report outage</button></div>}</div>
         <div className="panel date-toolbar">
+          <label>Pump<select value={pumpId} disabled={busy} onChange={(event) => changePump(event.target.value)}>{pumps.map((entry) => <option key={entry.id} value={entry.id}>{entry.settings.pump}{entry.archived ? ' (archived)' : ''}</option>)}</select></label>
           <label><CalendarDays size={18} />Schedule date<input type="date" required value={date} disabled={busy} min="0001-01-01" max="9999-12-31" onChange={(event) => { if (event.target.validity.valid) setDate(event.target.value); }} /></label>
-          {plan && <button className="button secondary" disabled={busy} onClick={() => open({ type: 'settings' })}><Settings2 size={17} />Pump details</button>}
+          <button className="button secondary" disabled={busy} onClick={managePumps}>Manage pumps</button>
+          {plan && !closed && <button className="button secondary" disabled={busy} onClick={() => open({ type: 'settings' })}><Settings2 size={17} />Pump details</button>}
         </div>
         {upcoming.length > 0 && <nav className="schedule-dates" aria-label="Upcoming schedules">
           <span>Upcoming schedules</span>{upcoming.map((day) => <button key={day} className="button secondary" type="button" aria-current={day === date ? 'date' : undefined} disabled={busy} onClick={() => setDate(day)}>{dateText(day)}</button>)}
         </nav>}
         <div className="sr-only" role="status" aria-live="polite">{notice}</div>
         {loading && <div className="panel load-state" role="status"><span className="spinner" />Loading your pump plan…</div>}
-        {error && !dialog && <div className="error-banner" role="alert"><CircleAlert size={20} /><span>{error}</span><button className="button secondary" onClick={() => void load()}>Try again</button></div>}
-        {!loading && !error && !plan && <section className="panel no-schedule"><CalendarRange size={28} /><h2>No schedule for this date</h2><p>Set the pump's operating hours, then add plot requests for this day.</p><button className="button primary" onClick={() => open({ type: 'create' })}><Plus size={18} />Create schedule</button></section>}
+        {!dialog && (conflictBanner || (error && <div className="error-banner" role="alert"><CircleAlert size={20} /><span>{error}</span><button className="button secondary" onClick={() => void load()}>Try again</button></div>))}
+        {!loading && !error && !plan && <section className="panel no-schedule"><CalendarRange size={28} /><h2>No schedule for this date</h2>
+          {selectedPump.archived ? <p>Restore this pump in Manage pumps to open a new schedule.</p> : <><p>Set the pump's operating hours, then add plot requests for this day.</p>
+            <div className="detail-actions"><button className="button primary" onClick={() => { setCopyPrevious(false); open({ type: 'create' }); }}><Plus size={18} />Create schedule</button>
+              <button className="button secondary" onClick={() => { setCopyPrevious(true); open({ type: 'create' }); }}>Copy from previous date</button></div></>}
+        </section>}
         {plan && section === 'plan' && <>
           <section className="field-hero" aria-label="Pump operating hours">
             <div className="field-content"><h2>{pump.pump}</h2><p>{pump.location}</p><span><Clock3 size={16} /> {clockText(pump.start)}–{clockText(pump.end)} IST</span></div>
           </section>
+          <div className="publish-bar">
+            <p><strong>{status}</strong>{dirty && plan.publishedVersion ? ' · Unpublished changes' : ''}</p>
+            {dirty && !closed && <button className="button primary" disabled={busy} onClick={() => void update({ type: 'publish' })}>Publish changes</button>}
+            {!dirty && !closed && plan.publishedVersion && !plan.outages.some((outage) => !outage.resolved) && <button className="button secondary" disabled={busy} onClick={() => open({ type: 'close-plan' })}>Close schedule</button>}
+          </div>
           <section className="metrics" aria-label="Evening plan overview">
             <div className="metric"><span className="metric-icon"><Sprout size={21} /></span><div><span>Plot requests</span><strong>{plan.plots.length}</strong></div></div>
             <div className="metric"><span className="metric-icon metric-yes"><CalendarDays size={20} /></span><div><span>Smart plan turns</span><strong>{plan.optimized.bookings.length}<small> / {plan.plots.length}</small></strong></div></div>
             {plan.optimized.waiting.length > 0 ? <button className="metric metric-button" onClick={() => document.getElementById('needs-attention')?.focus()}><span className="metric-icon metric-warn"><CircleAlert size={20} /></span><div><span>Need backup</span><strong>{plan.optimized.waiting.length}</strong></div></button> : <div className="metric"><span className="metric-icon"><CircleAlert size={20} /></span><div><span>Need backup</span><strong>0</strong></div></div>}
-            {plan.outages.length > 0 ? <button className="metric metric-button last-metric" onClick={() => open({ type: 'outage' })}><span className="metric-icon metric-warn"><ZapOff size={20} /></span><div><span>Power outages</span><strong>{plan.outages.length}</strong></div></button> : <div className="metric last-metric"><span className="metric-icon"><ZapOff size={20} /></span><div><span>Power outages</span><strong>0</strong></div></div>}
+            {plan.outages.length > 0 && !closed ? <button className="metric metric-button last-metric" onClick={() => open({ type: 'outage' })}><span className="metric-icon metric-warn"><ZapOff size={20} /></span><div><span>Power outages</span><strong>{plan.outages.length}</strong></div></button> : <div className="metric last-metric"><span className="metric-icon"><ZapOff size={20} /></span><div><span>Power outages</span><strong>{plan.outages.length}</strong></div></div>}
           </section>
           <div className="plan-grid"><Timeline key={plan.version} plan={plan} strategy={strategy} setStrategy={setStrategy} select={select} /><StatusRail plan={plan} select={select} /></div>
         </>}
         {plan && section === 'requests' && <RequestList plan={plan} select={select} />}
-        {plan && section === 'activity' && <ActivityLog plan={plan} />}
+        {section === 'activity' && <>{plan && <ActivityLog plan={plan} />}<button className="button secondary" onClick={() => open({ type: 'audit' })}>Open workspace activity</button></>}
       </main>
     </div>
     {dialog && <PanelDialog key={dialog.type} title={titles[dialog.type]} close={close}>
-      {error && <p className="error-banner" role="alert">{error}</p>}
-      {dialog.type === 'create' && <SettingsForm settings={profile.workspace.pump} action="Create schedule" busy={busy} submit={(settings) => void createSchedule(settings)} />}
+      {conflictBanner || (error && <p className="error-banner" role="alert">{error}</p>)}
+      {dialog.type === 'create' && <SettingsForm settings={selectedPump.settings} action={copyPrevious ? 'Copy schedule' : 'Create schedule'} busy={busy} submit={(settings) => void createSchedule(settings)} />}
       {dialog.type === 'settings' && plan && <SettingsForm settings={pump} busy={busy} submit={(settings) => void update({ type: 'settings', settings })} />}
       {dialog.type === 'outage' && plan && <OutageForm plan={plan} busy={busy} submit={(command) => void update(command)} />}
-      {dialog.type === 'request' && plan && <RequestForm plan={plan} busy={busy} submit={(command) => void update(command)} />}
+      {dialog.type === 'request' && plan && <RequestForm plan={plan} directory={directory} browse={() => open({ type: 'picker' })} busy={busy} submit={(command) => void update(command)} />}
       {dialog.type === 'edit' && plan && selected && <RequestForm plan={plan} edited={selected} busy={busy} submit={(command) => void update(command)} />}
-      {dialog.type === 'plot' && (selected && plan ? <PlotDetails key={selected.id} plan={plan} plot={selected} busy={busy} submit={(command) => void update(command)} share={() => createShare(selected.id)} edit={() => open({ type: 'edit', id: selected.id })} /> : <p>This plot was removed from the plan.</p>)}
+      {dialog.type === 'plot' && (selected && plan ? <PlotDetails key={selected.id} plan={plan} plot={selected} busy={busy} fairness={fairness.find((entry) => entry.id === selected.id)} submit={(command) => void update(command)} share={() => createShare(selected.id)} edit={() => open({ type: 'edit', id: selected.id })} /> : <p>This plot was removed from the plan.</p>)}
+      {dialog.type === 'directory' && <Directory token={token} />}
+      {dialog.type === 'picker' && <Directory token={token} select={(plot) => { setDirectory(plot); open({ type: 'request' }); }} />}
+      {dialog.type === 'audit' && <AuditLog token={token} />}
+      {dialog.type === 'close-plan' && <div className="dialog-form"><p>Closing publishes the final schedule and locks its requests.</p><button className="button primary" disabled={busy} onClick={() => void update({ type: 'close-plan' })}>Confirm closure</button></div>}
     </PanelDialog>}
   </div>;
 }

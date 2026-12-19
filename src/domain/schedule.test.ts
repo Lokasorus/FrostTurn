@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Plan, Plot, Slot } from './model';
 import { applyCommand, samplePlan, viewPlan } from './plan';
 import { buildSchedules, overlaps } from './schedule';
+import { simulateOutage } from './simulate';
 
 const at = '2026-12-18T12:00:00.000Z';
 const outage = { start: 1035, end: 1110, reason: 'Power cut' };
@@ -31,11 +32,26 @@ describe('pump scheduling', () => {
     expect(() => applyCommand(completed, { type: 'remove', id: first.plotId }, 'unused', at)).toThrow(/completed turn/);
   });
 
-  it('prefers the older request when just one turn can meet its deadline', () => {
+  it('maximizes minutes when just one turn can meet its deadline', () => {
     const older: Plot = { id: 'older', name: 'First field', crop: 'Mustard', deadline: 1035, minutes: 75 };
     const newer: Plot = { ...older, id: 'newer', minutes: 15 };
     const plan = { ...samplePlan(), plots: [older, newer] };
     expect(buildSchedules(plan).optimized.waiting).toEqual(['newer']);
+  });
+
+  it('simulates without changing the day and evaluates at most 16,384 states', () => {
+    const existing = samplePlan();
+    const original = structuredClone(existing);
+    const simulation = simulateOutage(existing, outage);
+    expect(existing).toEqual(original);
+    expect(simulation.dropped).toHaveLength(1);
+    expect(simulation.delta).toBe(-1);
+    const plots = Array.from({ length: 14 }, (_, index) => ({ id: String(index), name: `Plot ${index}`, crop: 'Peas', minutes: 15, deadline: 1440 }));
+    const plan = { ...existing, plots, settings: { pump: 'Test', location: 'Bharatpur', start: 0, end: 1440 } };
+    const possible = buildSchedules(plan);
+    expect(possible.solver.statesEvaluated).toBe(16_384);
+    expect(possible.optimized.bookings).toHaveLength(14);
+    expect(simulateOutage(plan, { start: 0, end: 1440, reason: 'Full-day outage' }).simulated.optimized.bookings).toHaveLength(0);
   });
 
   it('agrees with exhaustive permutations across small disrupted plans', () => {

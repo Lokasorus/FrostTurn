@@ -72,4 +72,22 @@ describe.runIf(Boolean(endpoint))('AWS DynamoDB Local integration', () => {
     const list = await api(new Request('http://localhost/api/operator/dates'), 'operator-test');
     expect(await list.json()).toEqual({ dates: [day] });
   });
+
+  it('commits audit and idempotency records atomically for competing writes', async () => {
+    const base = 'http://localhost/api/operator/';
+    const path = 'plan?date=2099-12-22';
+    const request = (operation: string, method = 'GET', data?: object, key?: string) => api(new Request(`${base}${operation}`, {
+      method, body: data ? JSON.stringify(data) : undefined, headers: key ? { 'Idempotency-Key': key } : undefined,
+    }), 'transaction-check');
+    expect((await request(path, 'PUT', { pump: 'East well', location: 'Bharatpur', start: 600, end: 900 })).status).toBe(201);
+    const changes = ['First', 'Second'].map((name) => ({ version: 1, command: { type: 'add', plot: { name, crop: 'Peas', minutes: 30, deadline: 660 } } }));
+    const results = await Promise.all(changes.map((change, index) => request(path, 'PATCH', change, `unique-operation-${index}`)));
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const winner = results.findIndex(({ status }) => status === 200);
+    const repeated = await request(path, 'PATCH', changes[winner], `unique-operation-${winner}`);
+    expect(repeated.headers.get('Idempotency-Replayed')).toBe('true');
+    const { entries } = await (await request('audit')).json();
+    expect(entries).toHaveLength(2);
+    expect(entries.map(({ action }: { action: string }) => action)).toContain('REQUEST_ADDED');
+  }, 15_000);
 });

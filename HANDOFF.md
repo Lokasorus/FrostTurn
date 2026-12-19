@@ -23,6 +23,8 @@ The current development branch is `feat/flagship-v1`. The flagship brief require
 
 Flagship Phase 1 adds the read-only `/sample`, a Cognito SRP browser client, server JWT verification, onboarding, and profile settings. Browser onboarding is verified with the Vite test operator. Browser email verification and password recovery are verified against mocked Cognito transport. Production Cognito delivery and SRP sign-in need the approved deployment.
 
+Flagship Phase 2 adds pump switching and archive/restore, a paginated plot directory, dry-run CSV import, per-pump date history, explicit publishing, versioned draft edits, and an immutable activity feed. Prior single-pump schedules are the primary pump's history. There are 21 passing tests with DynamoDB Local, including a concurrent transactional write. Playwright verified using a second pump and copying its earlier day.
+
 FrostTurn gives each signed-in operator a persistent workspace for creating and reopening daily shared-pump schedules. Operators set pump hours, edit requests, and report outages. A grower opens a read-only link for their own plot and date in Hindi or English. The link shows the missed turn and the recorded outage with estimated restoration. The grower decides what to do next.
 
 - Use operator-supplied deadlines and pump durations. Each schedule covers one pump and date, with 15-minute slots and at most 14 requests. The public sample workspace uses fictional data. Treat local operating assumptions as unverified until a local operator confirms them.

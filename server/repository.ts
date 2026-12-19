@@ -1,5 +1,6 @@
 import type { PlanView } from '../src/domain/model';
 import type { OperatorWorkspace } from '../src/domain/validation';
+import type { AuditEntry, DirectoryPlot, Pump } from '../src/domain/workspace';
 
 export const OPERATOR_DATE_INDEX = 'OperatorDates';
 
@@ -7,6 +8,8 @@ export interface PlanRecord {
   kind: 'plan';
   plan: PlanView;
   operator?: string;
+  published?: PlanView;
+  publishing?: true;
   expiresAt?: number;
 }
 
@@ -24,7 +27,24 @@ export interface ProfileRecord {
   expiresAt?: never;
 }
 
-export type RecordValue = PlanRecord | ShareRecord | ProfileRecord;
+type Indexed = { group: string; order: string; expiresAt?: never };
+export type PumpRecord = Indexed & { kind: 'pump'; version: number; pump: Pump };
+export type DirectoryRecord = Indexed & { kind: 'directory'; version: number; plot: DirectoryPlot };
+export type AuditRecord = Indexed & { kind: 'audit'; entry: AuditEntry };
+export type OperationRecord = { kind: 'operation'; hash: string; status: number; response: object; expiresAt: number };
+export type RecordValue = PlanRecord | ShareRecord | ProfileRecord | PumpRecord | DirectoryRecord | AuditRecord | OperationRecord;
+export type IndexKey = { pk: string; operator: string; scheduledDate: string };
+export type PendingWrite = { key: string; record: RecordValue; version?: number };
+
+export function indexKey(pk: string, value: RecordValue): IndexKey | undefined {
+  if ('group' in value) return { pk, operator: value.group, scheduledDate: value.order };
+  if (value.kind === 'plan' && value.operator && value.plan.date) return { pk, operator: value.operator, scheduledDate: value.plan.date };
+  return undefined;
+}
+
+export function versionOf(record: RecordValue) {
+  return record.kind === 'plan' ? record.plan.version : 'version' in record ? record.version : undefined;
+}
 
 export function isCurrent(record: RecordValue) {
   return record.expiresAt === undefined || record.expiresAt * 1000 > Date.now();
@@ -35,7 +55,9 @@ export interface Repository {
   create(key: string, record: RecordValue): Promise<boolean>;
   update(key: string, version: number, record: PlanRecord): Promise<boolean>;
   updateProfile(key: string, version: number, record: ProfileRecord): Promise<boolean>;
-  upcomingDates(operator: string, from: string): Promise<string[]>;
+  upcomingDates(operator: string, from: string, descending?: boolean): Promise<string[]>;
+  indexed(group: string, prefix: string, cursor?: IndexKey, descending?: boolean): Promise<{ records: RecordValue[]; next?: IndexKey }>;
+  commit(writes: PendingWrite[]): Promise<boolean>;
 }
 
 export class MemoryRepository implements Repository {
@@ -70,7 +92,31 @@ export class MemoryRepository implements Repository {
     return true;
   }
 
-  async upcomingDates(operator: string, from: string) {
-    return [...this.records.values()].flatMap((record) => record.kind === 'plan' && record.operator === operator && record.plan.date && record.plan.date >= from ? [record.plan.date] : []).sort().slice(0, 15);
+  async upcomingDates(operator: string, from: string, descending = false) {
+    const available = [...this.records.values()].flatMap((record) => record.kind === 'plan' && record.operator === operator && record.plan.date && (descending ? record.plan.date < from : record.plan.date >= from) ? [record.plan.date] : []).sort();
+    return (descending ? available.reverse() : available).slice(0, 15);
+  }
+
+  async indexed(group: string, prefix: string, cursor?: IndexKey, descending = false) {
+    const keys = [...this.records.entries()].flatMap(([pk, record]) => {
+      const key = indexKey(pk, record);
+      return key?.operator === group && key.scheduledDate.startsWith(prefix) && isCurrent(record) ? [key] : [];
+    }).sort((a, b) => a.scheduledDate === b.scheduledDate ? 0 : a.scheduledDate < b.scheduledDate ? -1 : 1);
+    if (descending) keys.reverse();
+    const start = cursor ? keys.findIndex((key) => descending ? key.scheduledDate < cursor.scheduledDate : key.scheduledDate > cursor.scheduledDate) : 0;
+    const selected = start === -1 ? [] : keys.slice(start, start + 20);
+    return {
+      records: selected.map(({ pk }) => structuredClone(this.records.get(pk)!)),
+      next: start + selected.length < keys.length && selected.length ? selected.at(-1) : undefined,
+    };
+  }
+
+  async commit(writes: PendingWrite[]) {
+    for (const { key, version } of writes) {
+      const existing = this.records.get(key);
+      if (version === undefined ? existing && isCurrent(existing) : !existing || !isCurrent(existing) || versionOf(existing) !== version) return false;
+    }
+    for (const { key, record } of writes) this.records.set(key, structuredClone(record));
+    return true;
   }
 }

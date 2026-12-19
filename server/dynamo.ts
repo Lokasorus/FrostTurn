@@ -1,12 +1,12 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { isCurrent, OPERATOR_DATE_INDEX, type PlanRecord, type ProfileRecord, type RecordValue, type Repository } from './repository';
+import { BatchGetCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { indexKey, isCurrent, OPERATOR_DATE_INDEX, type IndexKey, type PendingWrite, type PlanRecord, type ProfileRecord, type RecordValue, type Repository } from './repository';
 
 function storedItem(pk: string, value: RecordValue) {
   return {
     pk, value,
     ...(value.expiresAt === undefined ? {} : { expiresAt: value.expiresAt }),
-    ...(value.kind === 'plan' && value.operator && value.plan.date ? { operator: value.operator, scheduledDate: value.plan.date } : {}),
+    ...indexKey(pk, value),
   };
 }
 
@@ -52,15 +52,70 @@ export class DynamoRepository implements Repository {
     }
   }
 
-  async upcomingDates(operator: string, from: string) {
+  async upcomingDates(operator: string, from: string, descending = false) {
     const { Items } = await this.client.send(new QueryCommand({
       TableName: this.tableName, IndexName: OPERATOR_DATE_INDEX, Limit: 15,
-      KeyConditionExpression: '#operator = :operator AND scheduledDate >= :from',
+      KeyConditionExpression: `#operator = :operator AND scheduledDate ${descending ? '<' : '>='} :from`,
+      ScanIndexForward: !descending,
       ExpressionAttributeNames: { '#operator': 'operator' },
       ExpressionAttributeValues: { ':operator': operator, ':from': from },
       ProjectionExpression: 'scheduledDate',
     }));
     return (Items ?? []).map((item) => String(item.scheduledDate));
+  }
+
+  async indexed(group: string, prefix: string, cursor?: IndexKey, descending = false) {
+    const { Items, LastEvaluatedKey } = await this.client.send(new QueryCommand({
+      TableName: this.tableName, IndexName: OPERATOR_DATE_INDEX, Limit: 20, ExclusiveStartKey: cursor,
+      KeyConditionExpression: `#operator = :operator${prefix ? ' AND begins_with(scheduledDate, :prefix)' : ''}`,
+      ExpressionAttributeNames: { '#operator': 'operator' },
+      ExpressionAttributeValues: prefix ? { ':operator': group, ':prefix': prefix } : { ':operator': group },
+      ScanIndexForward: !descending,
+    }));
+    const keys = Items as IndexKey[] | undefined;
+    if (!keys?.length) return { records: [] };
+    const response = await this.client.send(new BatchGetCommand({
+      RequestItems: { [this.tableName]: { Keys: keys.map(({ pk }) => ({ pk })), ConsistentRead: true } },
+    }));
+    if (response.UnprocessedKeys?.[this.tableName]?.Keys?.length) throw new Error('Index records could not be read.');
+    const records = new Map((response.Responses?.[this.tableName] ?? []).map((item) => [item.pk, item.value as RecordValue]));
+    return {
+      records: keys.flatMap(({ pk }) => {
+        const record = records.get(pk);
+        const key = record && indexKey(pk, record);
+        return record && key?.operator === group && key.scheduledDate.startsWith(prefix) && isCurrent(record) ? [record] : [];
+      }),
+      next: LastEvaluatedKey as IndexKey | undefined,
+    };
+  }
+
+  async commit(writes: PendingWrite[]) {
+    try {
+      await this.client.send(new TransactWriteCommand({
+        TransactItems: writes.map(({ key, record, version }) => {
+          const names: Record<string, string> = { '#expiry': 'expiresAt' };
+          const values: Record<string, string | number> = { ':now': Math.floor(Date.now() / 1000) };
+          let condition = 'attribute_not_exists(pk) OR #expiry <= :now';
+          if (version !== undefined) {
+            Object.assign(names, { '#value': 'value', '#version': 'version' });
+            if (record.kind === 'plan') names['#plan'] = 'plan';
+            values[':version'] = version;
+            condition = `#value.${record.kind === 'plan' ? '#plan.' : ''}#version = :version AND (attribute_not_exists(#expiry) OR #expiry > :now)`;
+          }
+          return { Put: {
+            TableName: this.tableName, Item: storedItem(key, record),
+            ConditionExpression: condition, ExpressionAttributeNames: names, ExpressionAttributeValues: values,
+          } };
+        }),
+      }));
+      return true;
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TransactionCanceledException' && 'CancellationReasons' in error) {
+        const reasons = error.CancellationReasons as Array<{ Code?: string }>;
+        if (reasons?.some(({ Code }) => Code === 'ConditionalCheckFailed' || Code === 'TransactionConflict')) return false;
+      }
+      throw error;
+    }
   }
 
   async updateProfile(pk: string, version: number, value: ProfileRecord) {

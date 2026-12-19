@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, SLOT_MINUTES, type Booking, type Plan, type Plot, type Schedule, type Slot } from './model.ts';
+import { DEFAULT_SETTINGS, SLOT_MINUTES, type Booking, type Plan, type Plot, type Schedule, type SchedulingReason, type Slot } from './model.ts';
 
 export function overlaps(first: Slot, second: Slot) {
   return first.start < second.end && second.start < first.end;
@@ -32,14 +32,16 @@ function summarize(plan: Plan, proposed: Booking[]): Schedule {
 }
 
 export function buildSchedules(plan: Plan) {
+  const started = performance.now();
   const finished = new Set(plan.completed.map((booking) => booking.plotId));
-  const pending = plan.plots.filter((plot) => !finished.has(plot.id));
+  const requests = plan.plots.filter((plot) => !finished.has(plot.id));
+  const pending = [...requests].sort((a, b) => a.id < b.id ? -1 : a.id === b.id ? 0 : 1);
   const window = plan.settings ?? DEFAULT_SETTINGS;
   const starts = availableStarts(window, [...plan.outages, ...plan.completed]);
 
   function place(plot: Plot, cursor: number) {
     const start = starts[plot.minutes / SLOT_MINUTES][(cursor - window.start) / SLOT_MINUTES];
-    if (start === -1) return null;
+    if (start === -1 || start === undefined) return null;
     const minute = window.start + start * SLOT_MINUTES;
     const end = minute + plot.minutes;
     return end <= plot.deadline ? { plotId: plot.id, start: minute, end } : null;
@@ -47,7 +49,7 @@ export function buildSchedules(plan: Plan) {
 
   const baselineBookings: Booking[] = [];
   let cursor = window.start;
-  for (const plot of pending) {
+  for (const plot of requests) {
     const booking = place(plot, cursor);
     if (booking) {
       baselineBookings.push(booking);
@@ -61,13 +63,20 @@ export function buildSchedules(plan: Plan) {
   const ends = new Int16Array(stateCount).fill(-1);
   const last = new Int8Array(stateCount).fill(-1);
   const totals = new Uint8Array(stateCount);
+  const minutes = new Uint16Array(stateCount);
+  const slack = new Int16Array(stateCount);
   ends[0] = window.start;
   let best = 0;
+  let statesEvaluated = 0;
 
   for (let mask = 0; mask < stateCount; mask++) {
     if (ends[mask] === -1) continue;
-    // Older requests are higher-order bits. Prefer them when counts are equal.
-    if (totals[mask] > totals[best] || (totals[mask] === totals[best] && mask > best)) best = mask;
+    statesEvaluated += 1;
+    if (totals[mask] > totals[best] || (totals[mask] === totals[best] && (
+      minutes[mask] > minutes[best] || (minutes[mask] === minutes[best] && (
+        slack[mask] < slack[best] || (slack[mask] === slack[best] && mask > best)
+      ))
+    ))) best = mask;
     for (let index = 0; index < pending.length; index++) {
       const bit = 1 << (pending.length - index - 1);
       if (mask & bit) continue;
@@ -79,6 +88,8 @@ export function buildSchedules(plan: Plan) {
       if (ends[next] === -1 || booking.end < ends[next] || putsUrgentWorkEarlier) {
         ends[next] = booking.end;
         totals[next] = totals[mask] + 1;
+        minutes[next] = minutes[mask] + pending[index].minutes;
+        slack[next] = slack[mask] + pending[index].deadline - window.start - pending[index].minutes;
         last[next] = index;
       }
     }
@@ -92,5 +103,23 @@ export function buildSchedules(plan: Plan) {
     mask ^= 1 << (pending.length - index - 1);
   }
 
-  return { optimized: summarize(plan, optimizedBookings), baseline: summarize(plan, baselineBookings) };
+  const optimized = summarize(plan, optimizedBookings);
+  const baseline = summarize(plan, baselineBookings);
+  const waiting = new Set(optimized.waiting);
+  const reasons = Object.fromEntries(pending.filter(({ id }) => waiting.has(id)).map((plot) => {
+    let available = 0;
+    let streak = 0;
+    for (let start = window.start; start + SLOT_MINUTES <= Math.min(plot.deadline, window.end); start += SLOT_MINUTES) {
+      const slot = { start, end: start + SLOT_MINUTES };
+      streak = [...plan.outages, ...plan.completed].some((block) => overlaps(block, slot)) ? 0 : streak + SLOT_MINUTES;
+      available = Math.max(available, streak);
+    }
+    const first = { start: window.start, end: window.start + plot.minutes };
+    const code: SchedulingReason['code'] = plot.minutes > window.end - window.start ? 'EXCEEDS_PUMP_HOURS'
+      : first.end > plot.deadline ? 'DEADLINE_EXCEEDED'
+      : available >= plot.minutes || !plan.outages.length ? 'CAPACITY_TRADEOFF'
+      : plan.outages.some((outage) => overlaps(first, outage)) ? 'OUTAGE_OVERLAP' : 'INSUFFICIENT_WINDOW_AFTER_OUTAGE';
+    return [plot.id, { code, requiredMinutes: plot.minutes, availableMinutes: available } satisfies SchedulingReason];
+  }));
+  return { optimized, baseline, reasons, solver: { solverDurationMs: Math.round((performance.now() - started) * 100) / 100, statesEvaluated, isOptimal: true, baselineServed: baseline.bookings.length, deltaServed: optimized.bookings.length - baseline.bookings.length } };
 }

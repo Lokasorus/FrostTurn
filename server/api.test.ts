@@ -46,12 +46,12 @@ describe('plan API', () => {
   it('updates the same grower link when an outage removes a turn', async () => {
     const request = client();
     const { token } = await (await request('plans', 'POST')).json();
-    const share = await (await request('share', 'POST', token, { plotId: 'plot-12' })).json();
+    const share = await (await request('share', 'POST', token, { plotId: 'plot-11' })).json();
     expect((await (await request('grower', 'GET', share.token)).json()).booking).not.toBeNull();
     const outage = { start: 1035, end: 1110, reason: 'Power cut' };
     expect((await request('plan', 'PATCH', token, { version: 1, command: { type: 'outage', outage } })).status).toBe(200);
     const view = await (await request('grower', 'GET', share.token)).json();
-    expect(view).toMatchObject({ plot: { name: 'Station Edge' }, booking: null, outages: [{ start: 1035, end: 1110 }] });
+    expect(view).toMatchObject({ plot: { name: 'Old Path' }, booking: null, outages: [{ start: 1035, end: 1110 }] });
     expect(view).not.toHaveProperty('plots');
   });
 });

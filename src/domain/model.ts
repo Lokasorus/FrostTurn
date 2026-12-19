@@ -11,13 +11,19 @@ export const DEFAULT_SETTINGS: PlanSettings = {
 };
 
 export type Plot = PlotInput & { id: string };
-export type Outage = OutageInput & { id: string };
+export type Outage = OutageInput & { id: string; resolved?: boolean };
 export interface Slot { start: number; end: number }
 export interface Booking extends Slot { plotId: string }
-export interface Activity { version: number; at: string; message: string }
+export interface Activity { version: number; at: string; message: string; by?: string }
+export type PlanStatus = 'DRAFT' | 'PUBLISHED' | 'OUTAGE_ACTIVE' | 'COMPLETED';
+export type ReasonCode = 'OUTAGE_OVERLAP' | 'INSUFFICIENT_WINDOW_AFTER_OUTAGE' | 'DEADLINE_EXCEEDED' | 'EXCEEDS_PUMP_HOURS' | 'CAPACITY_TRADEOFF';
+export type SchedulingReason = { code: ReasonCode; requiredMinutes: number; availableMinutes: number };
 
 export interface Plan {
   date?: string;
+  pumpId?: string;
+  status?: PlanStatus;
+  publishedVersion?: number;
   settings?: PlanSettings;
   version: number;
   plots: Plot[];
@@ -35,6 +41,8 @@ export interface Schedule {
 export interface PlanView extends Plan {
   optimized: Schedule;
   baseline: Schedule;
+  solver?: { solverDurationMs: number; statesEvaluated: number; isOptimal: boolean; baselineServed: number; deltaServed: number };
+  reasons?: Record<string, SchedulingReason>;
 }
 
 export interface GrowerView {
@@ -46,6 +54,7 @@ export interface GrowerView {
   completed: boolean;
   updatedAt: string | null;
   outages: Slot[];
+  reason?: SchedulingReason;
 }
 
 export type OperatorAuthConfig = { mode: 'local' } | { mode: 'cognito'; poolId: string; clientId: string; logoutUrl: string };

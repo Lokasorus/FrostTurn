@@ -54,7 +54,7 @@ export class FrostTurnStack extends Stack {
       environment: { TABLE_NAME: table.tableName },
       bundling: { minify: true, target: 'node22', bundleAwsSDK: true },
     });
-    table.grant(handler, 'dynamodb:GetItem', 'dynamodb:PutItem');
+    table.grant(handler, 'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:BatchGetItem');
     handler.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${table.tableArn}/index/${OPERATOR_DATE_INDEX}`] }));
 
     const integration = new HttpLambdaIntegration('SchedulerIntegration', handler, { scopePermissionToRoute: false });
@@ -174,6 +174,11 @@ export class FrostTurnStack extends Stack {
       ['/api/operator/share', [apigateway.HttpMethod.POST]],
       ['/api/operator/dates', [apigateway.HttpMethod.GET]],
       ['/api/operator/profile', [apigateway.HttpMethod.GET, apigateway.HttpMethod.PUT]],
+      ['/api/operator/pumps', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST, apigateway.HttpMethod.PATCH]],
+      ['/api/operator/directory', [apigateway.HttpMethod.GET, apigateway.HttpMethod.POST, apigateway.HttpMethod.PATCH]],
+      ['/api/operator/directory-import', [apigateway.HttpMethod.POST]],
+      ['/api/operator/fairness', [apigateway.HttpMethod.GET]],
+      ['/api/operator/audit', [apigateway.HttpMethod.GET]],
     ] as const) {
       routeResources.push(...gateway.addRoutes({ path, methods: [...methods], integration, authorizer: operatorAuthorizer, authorizationScopes: ['aws.cognito.signin.user.admin'] }));
     }
