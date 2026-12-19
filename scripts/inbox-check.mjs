@@ -30,6 +30,11 @@ async function capture(page, name) {
     await page.screenshot({ path: resolve(output, `${name}-${width}.png`), fullPage: true,
       mask: [page.locator('.share-result input, input[type="tel"], input[type="email"], input[type="password"]')] });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} overflows at ${width}px`);
+    const smallControls = await page.locator('button, a.button, input:not([type="file"], [type="hidden"], [type="checkbox"]), select, textarea')
+      .evaluateAll((controls) => controls.filter((control) => !control.closest('[aria-hidden="true"]')
+        && control.getBoundingClientRect().height > 0 && control.getBoundingClientRect().height < 44)
+        .map((control) => control.getAttribute('aria-label') ?? control.textContent.trim() ?? control.tagName));
+    assert.deepEqual(smallControls, [], `${name} has small controls at ${width}px`);
   }
   await page.setViewportSize(original);
 }
@@ -45,6 +50,13 @@ try {
   const operator = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const phone = await browser.newPage({ viewport: { width: 360, height: 740 }, locale: 'hi-IN' });
   const dialog = operator.getByRole('dialog');
+  async function seedPlan(date, method, body) {
+    const response = await operator.request.fetch(`${base}/api/operator/plan?date=${date}`, {
+      method, headers: { Authorization: 'Bearer local-operator' }, data: body,
+    });
+    assert(response.ok(), `Isolated schedule fixture returned ${response.status()}`);
+    return response.json();
+  }
   await operator.goto(base);
   await operator.getByRole('button', { name: 'Operator sign in', exact: true }).click();
   await operator.getByLabel('Display name').fill('Browser operator');
@@ -70,6 +82,7 @@ try {
   await phone.getByLabel('किसान का नाम').fill('परीक्षण किसान');
   await phone.getByLabel('खेत का नाम').fill('सरसों का खेत');
   await phone.getByLabel('फ़सल', { exact: true }).fill('सरसों');
+  await phone.getByLabel('इस समय तक पूरा करें').selectOption('690');
   await capture(phone, 'intake');
   await phone.getByRole('button', { name: 'अनुरोध भेजें' }).click();
   await phone.getByRole('heading', { name: 'संचालक को भेजा गया — समीक्षा बाकी है' }).waitFor();
@@ -77,6 +90,7 @@ try {
   await operator.getByRole('button', { name: 'Review सरसों का खेत' }).waitFor({ timeout: 15000 });
   await capture(operator, 'inbox');
   await operator.getByRole('button', { name: 'Review सरसों का खेत' }).click();
+  await dialog.getByLabel('Save to grower directory').check();
   await dialog.getByRole('button', { name: 'Preview changes' }).click();
   await dialog.getByText('Before and after').waitFor();
   await dialog.getByRole('button', { name: 'Confirm and publish' }).click();
@@ -86,18 +100,30 @@ try {
   await phone.getByRole('button', { name: 'मेरी बारी की पुष्टि करें' }).click();
   await operator.getByRole('button', { name: 'Pump plan' }).click();
   await operator.getByText('Confirmed', { exact: true }).waitFor({ timeout: 15000 });
+  const date = await operator.getByLabel('Schedule date').inputValue();
   await capture(operator, 'pump-workspace');
   await operator.getByRole('button', { name: 'Add request', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add request', exact: true }).focus();
+  await operator.keyboard.press('Shift+Tab');
+  assert(await dialog.evaluate((element) => element.contains(document.activeElement)), 'Focus left the request dialog');
   await capture(operator, 'add-request');
   await operator.keyboard.press('Escape');
+  assert(await operator.getByRole('button', { name: 'Add request', exact: true }).evaluate((element) => element === document.activeElement));
   await operator.getByRole('button', { name: 'Account settings' }).click();
   await capture(operator, 'account-settings');
   await operator.keyboard.press('Escape');
   await operator.getByRole('button', { name: 'Plot requests', exact: true }).click();
+  await operator.getByText('Grower link · Active', { exact: true }).waitFor();
   await capture(operator, 'plot-requests');
   await operator.getByRole('button', { name: 'Plot directory' }).click();
+  await operator.getByRole('button', { name: 'Edit सरसों का खेत' }).waitFor();
   await capture(operator, 'directory');
   await operator.getByRole('button', { name: 'Pump plan' }).click();
+  const { plan: beforeOutage } = await seedPlan(date, 'GET');
+  const { plan: withSecondPlot } = await seedPlan(date, 'PATCH', { version: beforeOutage.version,
+    command: { type: 'add', plot: { name: 'मटर का खेत', crop: 'मटर', minutes: 15, deadline: 690 } } });
+  const secondPlot = withSecondPlot.plots.find(({ name }) => name === 'मटर का खेत').id;
+  await operator.getByRole('button', { name: /मटर का खेत/ }).waitFor({ timeout: 15000 });
   await operator.getByRole('button', { name: 'Preview outage' }).click();
   await dialog.getByLabel('Reported outage ends').selectOption('660');
   await dialog.getByLabel('Estimated restoration').selectOption('660');
@@ -106,6 +132,7 @@ try {
   await dialog.getByRole('button', { name: 'Apply and publish outage' }).click();
   assert.equal((await publication).status(), 200, 'Operator outage publication failed');
   await operator.getByText('Outage active', { exact: true }).waitFor();
+  assert((await seedPlan(date, 'GET')).plan.optimized.waiting.includes(secondPlot));
   await phone.getByRole('heading', { name: 'पंप बंद रहने का समय' }).waitFor();
   await phone.getByText('पंप बंद होने से आपकी बारी पर असर पड़ा है।').waitFor({ timeout: 15000 });
   await phone.getByRole('button', { name: 'सुनें' }).waitFor();
@@ -122,10 +149,39 @@ try {
   await phone.getByRole('heading', { name: 'मंज़ूर — बारी कल कर दी गई है' }).waitFor({ timeout: 15000 });
   await operator.getByRole('button', { name: 'Pump plan' }).click();
   await operator.getByText('Deferred', { exact: true }).waitFor();
+  assert((await seedPlan(date, 'GET')).plan.optimized.bookings.some(({ plotId, start }) => plotId === secondPlot && start === 660),
+    'The waiting plot did not take the freed 11:00 IST turn');
   await phone.goto(`${base}/g/${'A'.repeat(43)}?lang=hi`);
   await phone.getByRole('alert').first().waitFor();
   await capture(phone, 'expired-link');
-  console.log('Passed isolated dual-window Hindi intake → live inbox → publish → live ticket confirmation → outage → in-app deferral → operator re-pack.');
+  console.log('Passed isolated dual-window Hindi intake → live inbox → publish → live ticket confirmation → outage → in-app deferral → waiting plot takes freed 11:00 IST turn.');
+  if (output) {
+    const printDate = new Date(Date.parse(`${date}T00:00:00Z`) + 3 * 86400_000).toISOString().slice(0, 10);
+    await seedPlan(printDate, 'PUT', { pump: 'North pump', location: 'Bharatpur', start: 600, end: 1260 });
+    for (let i = 0; i < 14; i += 1) {
+      await seedPlan(printDate, 'PATCH', { version: i + 1, command: { type: 'add',
+        plot: { name: `सरसों का खेत ${i + 1}`, crop: 'सरसों', minutes: 30, deadline: 1260 } } });
+    }
+    await seedPlan(printDate, 'PATCH', { version: 15, command: { type: 'publish-outage',
+      outage: { start: 600, end: 630, expectedRestore: 630, reason: 'Power cut' } } });
+    await operator.getByLabel('Schedule date').fill(printDate);
+    await operator.getByRole('button', { name: /सरसों का खेत 14/ }).waitFor();
+    await operator.evaluate(() => { window.print = () => { document.body.dataset.testPrinted = 'yes'; }; });
+    await operator.getByRole('button', { name: 'Print run sheet' }).click();
+    await dialog.getByRole('button', { name: 'Prepare and print' }).click();
+    await operator.waitForFunction(() => document.body.dataset.testPrinted === 'yes');
+    await operator.emulateMedia({ media: 'print' });
+    const sheet = operator.locator('.run-sheet');
+    assert.equal(await sheet.locator('tbody tr').count(), 14);
+    assert.equal(await sheet.getByRole('img', { name: /Grower QR/ }).count(), 14);
+    await sheet.getByText(/Operator signature/).waitFor();
+    await sheet.getByText('Outages', { exact: true }).waitFor();
+    assert.equal(await operator.locator('#root').isVisible(), false);
+    await capture(operator, 'print-a4');
+    const pdf = await operator.pdf({ path: resolve(output, 'run-sheet-a4.pdf'), format: 'A4', preferCSSPageSize: true });
+    assert.equal([...pdf.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)].length, 1, 'The 14-turn fixture should fit on one A4 page.');
+    console.log('Rendered one A4 page with 14 Hindi plots, 14 grower QR images, an active outage, and the notes and signature lines.');
+  }
 } finally {
   await browser?.close();
   if (server.exitCode === null && server.signalCode === null) {

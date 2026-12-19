@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import type { GrowerView } from '../src/domain/model.ts';
+import type { GrowerView, PlanView } from '../src/domain/model.ts';
 import { addDays } from '../src/domain/workspace.ts';
 import type { LinkSealer } from './link-crypto.ts';
 import { hash, publishedPlan, type Commit } from './operator.ts';
-import type { PendingWrite, PlanRecord, Repository } from './repository.ts';
+import type { PendingWrite, PlanRecord, RecordValue, Repository } from './repository.ts';
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const pointer = (key: string, plotId: string) => `LINK#${hash(`${key}#${plotId}`)}`;
@@ -15,6 +15,25 @@ type Reply = (status: number, body: object, headers?: HeadersInit) => Response;
 type Fail = (status: number, error: string, code?: string) => Response;
 
 export function createLinks(repository: Repository, sealer?: LinkSealer) {
+  function info(plan: PlanView, plotId: string, saved: RecordValue | null) {
+    const existing = saved?.kind === 'link' ? saved : undefined;
+    const active = Boolean(existing?.sealed && existing.linkExpiresAt > Date.now() / 1000);
+    const state = active ? existing!.version > 1 ? 'Rotated/Replaced' : 'Active'
+      : existing?.sealed ? 'Expired' : existing ? 'Revoked'
+        : !plan.pumpId ? 'Legacy' : 'Not issued';
+    const slot = plan.optimized.bookings.find((entry) => entry.plotId === plotId);
+    return { active, state, expiresAt: existing?.linkExpiresAt ?? null, range: slot && { start: slot.start, end: slot.end } };
+  }
+
+  async function list(current: PlanRecord, key: string, reply: Reply) {
+    const plan = publishedPlan(current);
+    const published = new Set(plan?.plots.map((plot) => plot.id));
+    const entries = await Promise.all(current.plan.plots.map(async ({ id }) => [id,
+      plan && published.has(id) ? info(plan, id, await repository.get(pointer(key, id))).state : 'Not issued',
+    ]));
+    return reply(200, { states: Object.fromEntries(entries) });
+  }
+
   async function resolve(token: string) {
     if (!tokenPattern.test(token)) return null;
     const tokenHash = hash(token);
@@ -50,6 +69,7 @@ export function createLinks(repository: Repository, sealer?: LinkSealer) {
       plot: { id: plot.id, name: plot.name, crop: plot.crop, minutes: plot.minutes, deadline: plot.deadline },
       date: plan.date, pump: plan.settings?.pump, location: plan.settings?.location,
       booking: slot ? { start: slot.start, end: slot.end } : null,
+      deferredTo: plot.deferredTo,
       completed: plan.completed.some((entry) => entry.plotId === plot.id),
       updatedAt: plan.activity[0]?.at ?? null,
       outages: plan.outages.map(({ start, end }) => ({ start, end })),
@@ -108,12 +128,8 @@ export function createLinks(repository: Repository, sealer?: LinkSealer) {
     const existing = state?.kind === 'link' ? state : undefined;
     const valid = Boolean(existing?.sealed && existing.linkExpiresAt > Date.now() / 1000);
     if (method === 'GET') {
-      const slot = plan.optimized.bookings.find((entry) => entry.plotId === plotId);
-      const state = valid ? existing!.version > 1 ? 'Rotated/Replaced' : 'Active'
-        : existing?.sealed ? 'Expired' : existing ? 'Revoked'
-          : !plan.pumpId ? 'Legacy' : 'Not issued';
-      return reply(200, { active: valid, state, expiresAt: existing?.linkExpiresAt ?? null,
-        ticket: { name: plot.name, date: plan.date, range: slot && { start: slot.start, end: slot.end } } });
+      const { range, ...details } = info(plan, plotId, state);
+      return reply(200, { ...details, ticket: { name: plot.name, date: plan.date, range } });
     }
     if (!plan.date) return fail(400, 'This schedule has no date.');
     const expiresAt = Math.floor(Date.parse(`${addDays(plan.date, 2)}T00:00:00+05:30`) / 1000);
@@ -142,5 +158,5 @@ export function createLinks(repository: Repository, sealer?: LinkSealer) {
     ], action === 'rotate' ? 'LINK_ROTATED' : 'LINK_ISSUED', plotId, { active: valid }, { active: true }, 201, receipt);
     return committed?.headers.has('Idempotency-Replayed') ? committed : committed?.ok ? reply(201, { token, expiresAt }) : committed ?? fail(409, 'The link changed in another view.');
   }
-  return { read, resolve, manage, fromReceipt, prepareMint, openReference };
+  return { read, resolve, manage, list, fromReceipt, prepareMint, openReference };
 }

@@ -1,12 +1,10 @@
 # FrostTurn
 
-Schedule a shared irrigation pump around crop deadlines. Create daily plans, set operating hours, edit requests, and report outages. FrostTurn recalculates which turns fit before their deadlines and shows each grower their own schedule in Hindi or English.
-
-The demo uses fictional plots in Bharatpur, Rajasthan. The operator supplies crop deadlines and pumping durations. Each grower can open an individual read-only link in Hindi or English. See the [product brief](PRODUCT.md) and [design decisions](DESIGN.md).
+FrostTurn schedules shared irrigation pumps around crop deadlines. Operators manage pumps, daily plans, and a reusable plot directory. Growers can request a turn in Hindi or English without creating an account. Operators preview the schedule impact before publishing changes from the inbox.
 
 [Open FrostTurn on AWS](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/)
 
-On the flagship branch, choose **Create operator account**, verify your email, and set up your shed and first pump. Add your own plots, preview a CSV, or start with an empty schedule. Upcoming schedules appear above the workspace. Growers can reopen individual links for changes without an account. The public AWS site runs the previously verified release while the flagship changes await deployment approval.
+The public AWS site runs the previous release. On `feat/flagship-v1`, growers open their pump's intake link or QR to send a request. Their private receipt updates when the operator replies. After approval, the grower can open a private turn ticket, confirm the slot, or request a deferral, swap, or callback. The ticket includes outage and restoration details, a calendar reminder, audio, and a saved offline copy. These changes will appear on the public URL after the approved Mumbai update. [Release review](docs/release.md)
 
 ## Run it locally
 
@@ -17,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open the address Vite prints. The read-only **Try interactive sample** link shows the fictional 17:15–18:30 outage and the comparison of 11 on-time turns with FrostTurn versus 9 by booking order. To test onboarding and writes, sign in through Vite and enter your own test records.
+Open the address Vite prints. The read-only `/sample` route uses fictional Bharatpur data and illustrates 11 on-time turns with FrostTurn versus 9 by booking order after a 75-minute outage. For the full workflow, sign in as an operator, set up a pump, then enable **Intake link**. Open that link in a separate browser window to submit as a grower.
 
 The local API runs against an in-memory repository and provides a local test operator. Restarting the server clears local state. AWS uses Cognito for operator sign-in and DynamoDB for persistent plans and grower links.
 
@@ -29,7 +27,7 @@ npm run build
 npm run infra -- synth --quiet
 ```
 
-See [AWS deployment and operations](docs/aws.md) for account setup, services, costs, and checks. The [demo outline](docs/demo.md) records the sequence to show judges. The [development log](docs/development.md) records measured results. The [handoff guide](HANDOFF.md) describes how to continue in a new session.
+Use the [product brief](PRODUCT.md) and [design system](DESIGN.md) for workflow details. See the [AWS runbook](docs/aws.md), [verification log](docs/development.md), [recording outline](docs/demo.md), and [handoff guide](HANDOFF.md).
 
 ## Credits
 

@@ -320,7 +320,7 @@ export async function operatorRoute(
     const currentOutage = 'id' in command ? current.plan.outages.find((entry) => entry.id === command.id) : undefined;
     const updatedOutage = 'outage' in command ? command.outage : command.type === 'resolve-outage' ? plan.outages.find((entry) => entry.id === command.id) : undefined;
     const outageDelta = (outage: typeof updatedOutage): AuditEntry['after'] => outage ? {
-      outageStart: outage.start, outageEnd: outage.end, estimatedRestore: outage.expectedRestore ?? outage.end, reason: outage.reason, note: outage.note ?? '',
+      outageStart: outage.start, outageEnd: outage.end, estimatedRestore: outage.expectedRestore ?? outage.end,
     } : {};
     return await commit([{ key, version, record }], actions[command.type], target,
       { ...before, ...outageDelta(currentOutage) },
@@ -328,6 +328,7 @@ export async function operatorRoute(
       ?? conflict();
   }
 
+  if (path === 'share' && method === 'GET' && !searchParams.has('plot')) return links.list(current, key, reply);
   if (path === 'share' && (method === 'POST' || method === 'GET')) return links.manage(
     current, key, method === 'GET' ? { plotId: searchParams.get('plot') } : body, commit, reply, fail, method,
   );

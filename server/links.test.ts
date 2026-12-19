@@ -21,12 +21,15 @@ it('scopes, expires, encrypts, reveals, rotates and revokes a grower capability'
   await run(schedule, 'PUT', settings, undefined, actor);
   const changed = await run(schedule, 'PATCH', { version: 1, command: { type: 'add', plot: { name: 'Test plot', crop: 'Peas', minutes: 30, deadline: 660 } } }, undefined, actor);
   const plotId = (await changed.json()).plan.plots[0].id;
+  const states = async () => (await (await run(share, 'GET', undefined, undefined, actor)).json()).states;
+  expect(await states()).toEqual({ [plotId]: 'Not issued' });
   await run(schedule, 'PATCH', { version: 2, command: { type: 'publish' } }, undefined, actor);
   const requestKey = 'link-operation-replay';
   const first = await run(share, 'POST', { plotId }, undefined, actor, requestKey);
   const issued = await first.json();
   expect(first.status).toBe(201);
   expect(issued.token).toHaveLength(43);
+  expect(await states()).toEqual({ [plotId]: 'Active' });
   expect(issued.expiresAt).toBe(Date.parse('2099-12-23T00:00:00+05:30') / 1000);
   const lookup = await repository.get(`SHARE#${hash(issued.token)}`);
   expect(lookup).toMatchObject({ kind: 'share', plotId });
@@ -44,9 +47,11 @@ it('scopes, expires, encrypts, reveals, rotates and revokes a grower capability'
   expect(rotated.status).toBe(201);
   const replacement = await rotated.json();
   expect(replacement.token).not.toBe(issued.token);
+  expect(await states()).toEqual({ [plotId]: 'Rotated/Replaced' });
   expect((await run('grower', 'GET', undefined, issued.token)).status).toBe(404);
   expect((await run('grower', 'GET', undefined, replacement.token)).status).toBe(200);
   await run(share, 'POST', { plotId, action: 'revoke' }, undefined, actor);
+  expect(await states()).toEqual({ [plotId]: 'Revoked' });
   for (const token of [issued.token, replacement.token, 'invalid']) {
     expect(await (await run('grower', 'GET', undefined, token)).json()).toMatchObject({ error: 'This grower link has expired or is unavailable.', code: 'NOT_FOUND' });
   }

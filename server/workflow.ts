@@ -156,15 +156,16 @@ export function createWorkflow(repository: Repository, links: ReturnType<typeof 
     const pump = access.plan.pumpId ?? FIRST_PUMP_ID;
     const date = access.plan.date;
     const key = ticketKey(access.share.planKey, access.plot.id);
-    const [current, actions] = await Promise.all([scope ? state(scope, pump) : undefined, repository.get(key)]);
+    const current = scope ? await state(scope, pump) : undefined;
     const revision = current?.version ?? 0;
+    if (request.method === 'GET' && noChange(new URL(request.url), revision)) return reply(200, { changed: false, revision });
+    const actions = await repository.get(key);
     const details = actions?.kind === 'ticket-actions' ? actions : undefined;
     const old = details?.latest ? await repository.get(details.latest) : null;
     if (request.method === 'GET') {
-      if (noChange(new URL(request.url), revision)) return reply(200, { changed: false, revision });
       const grower = await links.read(token);
       if (!grower) return fail(404, closedMessage);
-      return reply(200, { changed: true, revision, ticket: { ...grower, deferredTo: access.plot.deferredTo,
+      return reply(200, { changed: true, revision, ticket: { ...grower,
         confirmedAt: details?.slot && details.slot.start === grower.booking?.start && details.slot.end === grower.booking?.end ? details.confirmedAt : undefined,
         currentRequest: old?.kind === 'inbox' ? view(old) : undefined } });
     }

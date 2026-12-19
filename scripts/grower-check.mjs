@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { createApi } from '../server/api.ts';
@@ -66,6 +66,18 @@ try {
   assert.match((await calendar).suggestedFilename(), /\.ics$/);
   await page.getByRole('button', { name: 'सुनें' }).click();
   await page.getByText(/इस डिवाइस पर आवाज़ उपलब्ध नहीं है|डिवाइस की आवाज़ का उपयोग/).waitFor();
+  let audioRequests = 0;
+  await page.route('**/api/grower/audio?*', (route) => {
+    const first = ++audioRequests === 1;
+    return route.fulfill({ json: { url: `${base}/audio-fixture-${first ? 'expired' : 'renewed'}`, expiresAt: Date.now() / 1000 + (first ? -1 : 300) } });
+  });
+  await page.route('**/audio-fixture-expired', (route) => route.fulfill({ status: 403 }));
+  await page.route('**/audio-fixture-renewed', (route) => route.fulfill({ status: 503 }));
+  const renew = page.waitForResponse('**/audio-fixture-renewed');
+  await page.getByRole('button', { name: 'सुनें' }).click();
+  await renew;
+  assert.equal(audioRequests, 2, 'An expired recording should trigger one signed URL renewal');
+  await page.getByText(/इस डिवाइस पर आवाज़ उपलब्ध नहीं है|डिवाइस की आवाज़ का उपयोग/).waitFor();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.getByRole('button', { name: 'समय फिर से देखें' }).click();
   await page.waitForFunction(async () => {
@@ -81,6 +93,16 @@ try {
   await context.setOffline(true);
   await page.reload();
   await page.getByText('ऑफ़लाइन / सहेजी हुई जानकारी', { exact: false }).waitFor();
+  const output = process.env.FROSTTURN_SCREENSHOTS;
+  if (output) {
+    await mkdir(output, { recursive: true });
+    for (const [width, height] of [[1280, 720], [900, 700], [360, 740]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => document.fonts.ready);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await page.screenshot({ path: resolve(output, `hindi-offline-ticket-${width}.png`), fullPage: true });
+    }
+  }
   await page.getByRole('button', { name: 'English' }).click();
   await page.getByText('Offline / saved copy', { exact: false }).waitFor();
   await context.setOffline(false);
@@ -88,7 +110,7 @@ try {
   await page.getByRole('button', { name: 'Refresh schedule' }).click();
   await page.getByText('This link has expired or been replaced. Ask your pump operator for today’s link.').waitFor();
   assert.equal(await page.evaluate(async () => (await (await caches.open('frostturn-grower-v1')).keys()).length), 0);
-  console.log('Passed production-bundle grower ticket at 360px, Hindi and English, calendar, callback, audio fallback, offline reload, and revocation cache purge.');
+  console.log('Passed production-bundle grower ticket at 360px, Hindi and English, calendar, callback, signed audio renewal, audio fallback, offline reload, and revocation cache purge.');
 } finally {
   await browser.close();
   await new Promise((done) => server.close(done));

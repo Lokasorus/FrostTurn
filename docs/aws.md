@@ -1,99 +1,45 @@
-# AWS deployment and operations
+# AWS architecture and operations
 
-## Deploy
-
-The flagship branch needs explicit deployment approval. The existing `FrostTurnDemo` stack serves the live Mumbai site. Update that stack in place using the console path below. A separate CloudFormation stack creates a different endpoint, user pool, and table.
-
-Use temporary credentials for an AWS Management Console account with permissions to bootstrap CDK and deploy a stack. AWS Builder ID is for Builder Center and is a separate identity. This deployment is configured for Mumbai (`ap-south-1`) by default.
-
-1. Install Node.js 22 or later and AWS CLI v2. Use an existing named AWS profile or sign in with the console via `aws login --profile frostturn`. An existing IAM Identity Center profile can use `aws sso login --profile frostturn` instead. In AWS CloudShell, the console session already supplies temporary credentials.
-2. Confirm the intended account with `aws sts get-caller-identity --profile frostturn`. Set `aws configure set region ap-south-1 --profile frostturn`. Omit `--profile frostturn` throughout when using the CloudShell session.
-3. From the project directory, install the locked dependencies and build the frontend.
-
-   ```bash
-   npm ci
-   npm run build
-   ```
-
-4. Bootstrap the account and Region once, review the changes, then deploy.
-
-   ```bash
-   npm run infra -- bootstrap aws://ACCOUNT_ID/ap-south-1 --profile frostturn
-   npm run infra -- diff --profile frostturn
-   npm run infra -- deploy --profile frostturn
-   ```
-
-   To opt into an account-wide AWS Budgets email alert, add `--parameters BudgetEmail=YOUR_EMAIL` to the deploy command. Review the AWS plan and remaining credits in Billing first. AWS Budgets sends alerts. The API has its own request throttles.
-5. Open `WebsiteUrl` from the CloudFormation outputs. `HealthUrl` should return `{"status":"ok"}`. Follow the full demo workflow and check the Lambda and DynamoDB metrics in CloudWatch. For browser smoke checks, set `FROSTTURN_URL` to the HTTPS origin reported by `WebsiteUrl`. Use `CHROME_PATH` for a locally installed Chrome, or run `npx playwright install chromium` first.
-
-   ```bash
-   node scripts/browser-check.mjs
-   ```
-
-### Deploy through the AWS Console
-
-If S3 and CloudFormation are enabled while CloudShell is still starting, use a private S3 staging bucket in the stack’s Region and upload the packaged CDK assets through the S3 console. Keep S3 Block Public Access and S3-managed encryption enabled. This route uses CloudFormation directly and skips creating the standard CDK bootstrap stack.
-
-Run `npm ci` and `npm run build`. Set `AWS_REGION` and `AWS_DEFAULT_REGION` to the destination Region before synthesis. Replace `ASSET_BUCKET` in both commands with the staging bucket name. Use a fresh upload directory on subsequent builds.
-
-```bash
-npm run infra -- synth --quiet -c consoleAssetBucket=ASSET_BUCKET
-python scripts/prepare-console-assets.py cdk.out cdk.out/console-upload ASSET_BUCKET ap-south-1
-```
-
-Upload all files from `cdk.out/console-upload` at the staging bucket’s root. In CloudFormation, create the stack in that Region using the S3 URL for `FrostTurn.template.json`. Keep `BudgetEmail` blank unless an email alert has been requested. Review the application IAM roles, acknowledge creation, and wait for `CREATE_COMPLETE` before checking the outputs. Keep the staging assets while the stack is active so CloudFormation can use them for updates or rollback.
-
-### Serve the site through API Gateway
-
-API Gateway is the default delivery mode. Explicit routes serve the site and assets from private S3 via Lambda. Hashed JavaScript and CSS use immutable cache headers. After AWS confirms CloudFront provisioning, an approved stack update may add `-c enableCloudFront=true`. API Gateway remains the primary URL in either mode.
-
-### Cognito migration and rollback
-
-Keep the existing Cognito user pool, public app client, hosted login prefix and DynamoDB table in place. Review the change set and stop if it replaces the pool, client, API, or table. The app client adds `ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH` with five-minute access tokens. Existing email addresses and verified subjects continue to own their original schedules. Operators sign in again after the update. New users receive a Cognito verification code and then complete FrostTurn onboarding.
-
-CDK sets `OPERATOR_POOL_ID`, `OPERATOR_CLIENT_ID`, `OPERATOR_LOGIN`, `TABLE_NAME`, and `FRONTEND_BUCKET` for Lambda. AWS supplies `AWS_REGION`. The app client has no client secret. The browser sends Cognito credentials and codes directly to Cognito over HTTPS. It keeps tokens in memory and refreshes before expiry, with a single retry when a private API returns 401. Full page reloads require signing in again. Cognito global sign-out revokes refresh tokens. Self-contained access JWTs may continue to verify until their five-minute expiry. See [Amazon Cognito GlobalSignOut behavior](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_GlobalSignOut.html).
-
-Verify email sign-up, resend, password reset, temporary password sign-in, global sign-out, and an existing operator schedule after updating. Roll back with CloudFormation if login or persistence checks fail. Keep the previous asset ZIPs for rollback. Phase 1 adds no Lambda IAM actions. Both API Gateway and Lambda verify access-token claims. The Lambda verifier fetches public JWKS from Cognito.
-
-### Link encryption and audio
-
-The stack sets `CAPABILITY_KEY_ARN` to its retained KMS key. The Lambda role can generate and decrypt data keys with the FrostTurn encryption context. Link tokens use AES-256-GCM envelope encryption for authorized re-reveal. The public read uses a SHA-256 lookup plus the current link version. Rotate or revoke changes that version immediately for online readers.
-
-New grower links expire at midnight IST two calendar days after their schedule date. The service worker may display an older labeled copy while offline, up to the recorded expiry. The next online read purges a revoked link from the browser cache.
-
-Audio is enabled by default and can be disabled with `-c enableAudio=false`. CDK supplies `AUDIO_ENABLED`, `AUDIO_BUCKET` and `AUDIO_ORIGIN`. The Lambda role can list and read or write the `audio/` prefix and request neural synthesis in Mumbai. It generates Hindi and Indian English playback with Kajal, caches the MP3 in private S3, and returns a presigned URL valid for up to five minutes. The S3 lifecycle expires audio objects after 30 days. See [Polly neural voices and Regions](https://docs.aws.amazon.com/polly/latest/dg/neural-voices.html).
-
-The app opens WhatsApp with a prepared message. Direct SMS is disabled pending India DLT registration and the sender, provider and template configuration.
+The live stack is `FrostTurnDemo` in Mumbai (`ap-south-1`). Its HTTPS origin is an API Gateway HTTP API. Use an in-place CloudFormation `UPDATE` change set after deployment approval. Keep the prior template and its original S3 asset versions so the stack can roll back. [Exact release commands and review gates](release.md)
 
 ## Services
 
-| Service | What it does |
+| Service | Responsibility |
 | --- | --- |
-| Amazon CloudFront | In edge delivery mode, serves the app over HTTPS and forwards `/api/*` without caching responses. |
-| Amazon S3 | Stores the static build in a private bucket. The delivery mode grants access to CloudFront or the application’s Lambda function. |
-| Amazon API Gateway | Routes public and operator API requests, applies route-level throttles, and provides the primary HTTPS origin. |
-| AWS Lambda | Validates, schedules, and serves requests. Stateless between invocations. |
-| Amazon Cognito | Provides managed operator sign-in and verified email registration. API Gateway validates access tokens on operator routes. |
-| Amazon DynamoDB | Stores versioned plans, looks up upcoming dates through an index, and expires grower links and sample sessions automatically. |
-| Amazon CloudWatch and Logs | Record request status and function failures. Logs expire after one week. |
-| AWS X-Ray | Collects sampled Lambda traces. |
-| AWS CloudFormation | Recreates the stack from the AWS CDK source. |
-| AWS Budgets | Optionally emails actual and forecast account-spend alerts against a $15 monthly budget. |
+| API Gateway and Lambda | Serve the React application from private S3, validate HTTP requests, authorize operator routes, compute schedules, and return lightweight revision checks. |
+| Cognito | Verify operators' email and manage credentials. API Gateway verifies access tokens and Lambda independently checks the signature and required claims. |
+| DynamoDB | Store pumps, directory, dated plans, published snapshots, inbox, revision counters, audit, dedupe records, and hashed capability lookups. |
+| KMS | Protect recoverable capability material using envelope encryption and a FrostTurn encryption context. |
+| Polly and private S3 | Generate neural Kajal playback in Hindi and Indian English. Cache objects under `audio/` with a 30-day lifecycle and provide short-lived presigned playback. |
+| CloudWatch Logs and X-Ray | Redacted route metrics and logs, alarms, sampled traces, and a dashboard for latency, failures, conflicts, and DynamoDB capacity. |
+| CloudFormation and CDK | Reproduce infrastructure and review the existing stack update. |
+| Budgets | Optional budget alert routing through the existing `BudgetEmail` parameter. |
+| CloudFront | Optional edge delivery. Disabled by default and omitted from the current release template. |
 
-See [AWS account and Free Tier plan details](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), [AWS CLI sign-in](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html), and [DynamoDB conditional writes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/BestPractices_OptimisticLocking.html).
+## Data and migrations
 
-## Data model and performance
+- Existing verified Cognito subjects and primary-pump plan keys are preserved. Additional pump keys include the pump ID. A plan stores the exact solver result and published snapshot. Draft updates and outage previews leave public ticket content unchanged until publication.
+- The existing `operator`/`scheduledDate` index also supports directory, inbox history, and audit access. Public capability lookups are SHA-256-derived table keys. Pending IDs and counts for 25 submissions per pump/date are read consistently from the pump state record. This release needs no new index or table backfill.
+- Intake and ticket writes are guarded by the current capability and item version. Approval, minting, receipt status, schedule changes, and audit use one transaction. Deferral updates today and tomorrow in the same transaction. Operator write conflicts return 409. DynamoDB TTL removes temporary records, while reads enforce expiry immediately.
+- Ticket access ends at midnight IST two calendar days after the scheduled date. Older tickets can expire sooner under their original TTL. Requests and receipt lookup records expire at midnight IST three calendar days after the requested date. Bookmarked receipt URLs are saved on the submitting device. Revocation purges an offline ticket on the next successful online check.
+- App URLs carry capabilities in paths. The browser uses Authorization headers when calling the API. Route-template aliases also support path-based API calls. Logs use route templates, and the app sets `Referrer-Policy: no-referrer`. Operator API data is excluded from service worker caching. The ticket cache stores only the scoped grower view under a hashed key.
 
-The flagship branch keys each schedule by operator, pump and date. The primary pump keeps the live release's daily-plan keys. The existing index also lists the operator's pumps, plot directory and audit history. DynamoDB transactions commit each conditional write and its audit item with any applicable 24-hour idempotency receipt. The Lambda role adds `dynamodb:BatchGetItem` on the existing table for indexed list pages. See [AWS IAM permissions for DynamoDB transactions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html).
+## Routes and request limits
 
-Each plan stores its plot requests, outages, completed slots, latest algorithm results, and up to 20 recent activity entries. Reading a schedule uses the stored results. Each change validates input, recalculates the schedule, and conditionally publishes exactly one new version. A stale writer receives HTTP 409 and the browser reloads the current schedule. There are no application-level locks or table scans.
+The stage defaults to 40 requests per second with an 80-request burst. Throttles below are rate/burst values, shared across callers of a route.
 
-Authenticated plans use the verified Cognito subject, pump ID and schedule date. Their records have no expiry. The `/sample` route uses static browser data. A grower link reads one plot and its pump outage information from the published plan. Share URLs put the token in the browser fragment and send it to the API in the Authorization header. Legacy links keep their stored expiry unless replaced or revoked.
+| Route | Rate / burst |
+| --- | --- |
+| `POST /api/intake` and `/api/intake/{code}` | 4 / 12 per route |
+| `POST /api/grower/action` and `/api/grower/{token}/action` | 4 / 12 per route |
+| `GET /api/grower/poll` and `/api/grower/{token}/poll` | 25 / 55 per route |
+| `GET /api/request-status` and `/api/request-status/{token}/poll` | 25 / 55 per route |
+| `GET /api/operator/sync` | 20 / 40 |
+| `POST /api/operator/share` | 4 / 8 |
+| `ANY /api/grower/audio` and `/api/grower/{token}/audio` | 3 / 6 and 2 / 4 respectively |
 
-The scheduler uses a subset table. For each subset of pending requests, it remembers the earliest time that the pump can finish those requests. A later finish for the same set cannot make more future turns feasible. It chooses the largest feasible set, then prioritizes minutes served, lower deadline slack, and stable plot ID. Slots use 15-minute granularity. One plan holds at most 14 requests and 10 recorded outages. Completed turns and the union of outage windows block scheduling capacity. The booking-order baseline processes requests in entry order with the same windows and deadlines.
+Operator intake controls and inbox actions are JWT-protected. A successful unchanged poll returns `{ changed: false, revision }`. Visible online views poll every three seconds and back off on failures. Authenticated reads and writes remain tenant-scoped. Independent plans can scale across DynamoDB partitions. A single pump's decisions serialize through conditional writes. Measure the deployed release and review CloudWatch before increasing the stage limits or sizing a larger pilot. [DynamoDB transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html)
 
-The AWS API uses a stage default of 40 requests per second with a burst of 80. Link management and audio synthesis have tighter limits. Independent plans can scale across DynamoDB partitions and Lambda invocations. A single plan serializes writes through its version. Before raising quotas, test independent plans and authenticated traffic in the deployed region. To reproduce the local benchmark, run DynamoDB Local, set `FROSTTURN_DYNAMODB_LOCAL`, and run `node --import tsx scripts/load-check.mjs`. The benchmark uses a loopback endpoint and an isolated test table. It reports p50, p95, p99, response counts and the outcome of concurrent writes.
+## Production checks
 
-## Operations
-
-Use the CloudFormation stack and Billing consoles to review resource and credit usage. The DynamoDB table, operator pool and capability key are retained. The DynamoDB table and Cognito pool also have deletion protection in the flagship template. The private audio bucket expires generated MP3s after 30 days. See [release review](release.md) for the change set checks and rollback steps.
+Use an authorized AWS CLI profile or CloudShell session for the account owning `FrostTurnDemo`. The AWS Builder ID is the challenge identity. Use the provisioned AWS account session for the stack. Verify status, billing, IAM, logging, the previous operator schedule, the real Cognito email flow, and Kajal playback. CloudFront provisioning is optional for this release. [Migration checklist](release.md)

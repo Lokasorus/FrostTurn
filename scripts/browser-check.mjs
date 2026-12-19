@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 
 const base = process.env.FROSTTURN_URL ?? 'http://127.0.0.1:4173';
+const local = ['127.0.0.1', 'localhost'].includes(new URL(base).hostname);
+const cognito = { auth: { mode: 'cognito', poolId: 'ap-south-1_TestPool', clientId: 'test-client', logoutUrl: 'https://cognito.test/logout' } };
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 const screenshots = process.env.FROSTTURN_SCREENSHOTS;
 if (screenshots) await mkdir(screenshots, { recursive: true });
@@ -12,6 +14,7 @@ if (screenshots) await mkdir(screenshots, { recursive: true });
 try {
   for (const [width, height] of [[1440, 900], [1280, 720], [900, 700], [768, 1024], [360, 740]]) {
     const page = await browser.newPage({ viewport: { width, height } });
+    if (local) await page.route('**/api/config', (route) => route.fulfill({ json: cognito }));
     const apiRequests = [];
     page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.method()); });
     await page.goto(base);
@@ -19,7 +22,9 @@ try {
     const growerLink = page.getByRole('link', { name: 'View a sample grower ticket' });
     await growerLink.waitFor();
     await page.getByRole('button', { name: 'Operator sign in' }).waitFor();
-    for (const target of [page.getByRole('button', { name: 'Operator sign in' }), page.getByRole('link', { name: 'Try interactive sample (read-only)' }), page.getByRole('button', { name: 'हिन्दी' })]) {
+    const controls = [page.getByRole('button', { name: 'Operator sign in' }), page.getByRole('link', { name: 'Try interactive sample (read-only)' }), page.getByRole('button', { name: 'हिन्दी' })];
+    if (local) controls.push(page.getByRole('button', { name: 'Create operator account' }));
+    for (const target of controls) {
       const bounds = await target.boundingBox();
       assert(bounds && bounds.y + bounds.height <= height && bounds.height >= 44, `Landing control runs below ${width}×${height} or has a small tap target.`);
     }
@@ -61,10 +66,10 @@ try {
     await page.close();
   }
 
-  if (new URL(base).hostname === '127.0.0.1' || new URL(base).hostname === 'localhost') {
+  if (local) {
     const page = await browser.newPage();
     const operations = [];
-    await page.route('**/api/config', (route) => route.fulfill({ json: { auth: { mode: 'cognito', poolId: 'ap-south-1_TestPool', clientId: 'test-client', logoutUrl: 'https://cognito.test/logout' } } }));
+    await page.route('**/api/config', (route) => route.fulfill({ json: cognito }));
     await page.route('https://cognito-idp.ap-south-1.amazonaws.com/**', async (route) => {
       const target = route.request().headers()['x-amz-target']?.split('.').at(-1);
       operations.push(target);
@@ -83,6 +88,7 @@ try {
     await dialog.getByLabel('New password').fill(testPassword);
     await dialog.getByRole('button', { name: 'Create operator account' }).click();
     await dialog.getByLabel('Six-digit code').fill('123456');
+    await dialog.getByText(/spam or junk/i).waitFor();
     assert(await dialog.getByRole('button', { name: /Resend in/ }).isDisabled());
     await dialog.getByRole('button', { name: 'Verify your email' }).click();
     await dialog.getByText('Email verified. Sign in to set up your workspace.').waitFor();
@@ -96,7 +102,7 @@ try {
   }
 
   console.log('Passed five viewports, operator and grower samples, Hindi webfont, keyboard focus, and zero sample API requests.');
-  if (new URL(base).hostname === '127.0.0.1' || new URL(base).hostname === 'localhost') console.log('Passed sign-up, email verification and recovery with mocked Cognito transport.');
+  if (local) console.log('Passed sign-up, email verification and recovery with mocked Cognito transport.');
 } finally {
   await browser.close();
 }

@@ -35,7 +35,7 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
   const fail = (status: number, code: string, error: string) => {
     const body = JSON.stringify({ error, code, requestId });
     logged(status, body);
-    return { statusCode: status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Request-Id': requestId }, body };
+    return { statusCode: status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Request-Id': requestId }, body };
   };
   if (frontendBucket && s3 && !event.rawPath.startsWith('/api/')) {
     const response = await serveFrontend(event.rawPath, event.requestContext.http.method, async (key) => {

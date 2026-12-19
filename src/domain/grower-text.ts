@@ -16,20 +16,23 @@ function spokenTime(value: number, language: Language) {
   const hours = Math.floor(value / 60);
   const minutes = value % 60;
   if (language === 'hi') return minutes ? `${hours} बजकर ${minutes} मिनट` : `${hours} बजे`;
-  return minutes ? `${hours} hours and ${minutes} minutes` : `${hours} hundred hours`;
+  const clockHour = hours % 12 || 12;
+  return `${clockHour}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''} ${hours % 24 < 12 ? 'AM' : 'PM'}`;
 }
 
 export function audioScript(view: GrowerView, language: Language) {
-  const date = view.date ? dateText(view.date, language === 'hi' ? 'hi-IN' : 'en-IN') : '';
+  const locale = language === 'hi' ? 'hi-IN' : 'en-IN';
+  const date = view.date ? dateText(view.date, locale) : '';
+  const deferred = view.deferredTo ? dateText(view.deferredTo, locale) : '';
   const slot = view.booking;
   const interruption = (view.outageDetails ?? view.outages.map((entry) => ({ ...entry, expectedRestore: entry.end, resolved: false }))).at(0);
   const parts = language === 'hi' ? [
     `खेत ${view.plot.name}। ${date}।`,
-    view.completed ? 'बारी पूरी हो गई।' : slot ? `बारी ${spokenTime(slot.start, language)} से ${spokenTime(slot.end, language)} तक।` : `तय समय तक बारी नहीं मिली। ${view.reason ? growerReason(view.reason.code, language) : ''}`,
+    deferred ? `बारी ${deferred} के लिए आगे बढ़ा दी गई है।` : view.completed ? 'बारी पूरी हो गई।' : slot ? `बारी ${spokenTime(slot.start, language)} से ${spokenTime(slot.end, language)} तक।` : `तय समय तक बारी नहीं मिली। ${view.reason ? growerReason(view.reason.code, language) : ''}`,
     interruption ? `पंप बंद होने का समय ${spokenTime(interruption.start, language)}। ${interruption.resolved ? 'चालू हुआ' : 'चालू होने का अनुमान'} ${spokenTime(interruption.expectedRestore, language)}।` : '',
   ] : [
     `Plot ${view.plot.name}. ${date}.`,
-    view.completed ? 'Your turn is complete.' : slot ? `Your turn is from ${spokenTime(slot.start, language)} to ${spokenTime(slot.end, language)}, India Standard Time.` : `No turn before your deadline. ${view.reason ? growerReason(view.reason.code, language) : ''}`,
+    deferred ? `Your turn was moved to ${deferred}.` : view.completed ? 'Your turn is complete.' : slot ? `Your turn is from ${spokenTime(slot.start, language)} to ${spokenTime(slot.end, language)}, India Standard Time.` : `No turn before your deadline. ${view.reason ? growerReason(view.reason.code, language) : ''}`,
     interruption ? `The outage started at ${spokenTime(interruption.start, language)}. ${interruption.resolved ? 'Power returned at' : 'Estimated restoration is'} ${spokenTime(interruption.expectedRestore, language)}.` : '',
   ];
   return parts.filter(Boolean).join(' ').slice(0, 500);

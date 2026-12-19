@@ -19,7 +19,8 @@ it('uses a language-specific private audio cache and skips synthesis on a hit', 
   expect((await run(view, 'hi')).cacheHit).toBe(true);
   expect((await run(view, 'en')).cacheHit).toBe(false);
   expect(synthesize).toHaveBeenCalledTimes(2);
-  expect(synthesize.mock.calls).toEqual([[expect.stringContaining('बारी'), 'hi'], [expect.stringContaining('India Standard Time'), 'en']]);
+  expect(synthesize.mock.calls).toEqual([[expect.stringContaining('10 बजे'), 'hi'], [expect.stringContaining('10 AM to 10:30 AM'), 'en']]);
+  expect(synthesize.mock.calls.every(([script]) => script.length <= 500)).toBe(true);
   expect([...objects.keys()].every((key) => /^audio\/[a-f0-9]{64}\.mp3$/.test(key))).toBe(true);
   expect(lifetime).toHaveBeenCalledWith(expect.any(String), expect.any(Number));
   expect(lifetime.mock.calls.every(([, seconds]) => seconds > 0 && seconds <= 100)).toBe(true);

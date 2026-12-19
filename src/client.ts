@@ -60,7 +60,7 @@ export const api = {
 };
 
 const pollQuery = (since: number | null) => since === null ? '' : `?sinceRevision=${since}`;
-export type LiveTicket = GrowerView & { deferredTo?: string; confirmedAt?: string; currentRequest?: RequestView };
+export type LiveTicket = GrowerView & { confirmedAt?: string; currentRequest?: RequestView };
 export const growerWorkflow = {
   intake: (code: string, date: string) => send<IntakeDetails>(`intake?date=${encodeURIComponent(date)}`, 'GET', code),
   submit: (code: string, body: object, key: string) => send<{ receipt: string }>('intake', 'POST', code, body, true, new Headers({ 'Idempotency-Key': key })),
@@ -84,6 +84,7 @@ export function operatorApi(token: string, date: string, pump = FIRST_PUMP_ID) {
     share: (plotId: string, action: 'issue' | 'reveal' | 'rotate' | 'revoke' = 'issue') =>
       send<{ token?: string; expiresAt?: number; active?: boolean }>(url('share'), 'POST', token, { plotId, action }),
     linkInfo: (plotId: string) => send<LinkInfo>(`${url('share')}&${options({ plot: plotId })}`, 'GET', token),
+    linkStates: () => send<{ states: Record<string, LinkInfo['state']> }>(url('share'), 'GET', token),
     profile: () => send<{ profile: WorkspaceProfile | null }>('operator/profile', 'GET', token),
     saveProfile: (workspace: OperatorWorkspace, version: number) => send<{ profile: WorkspaceProfile }>('operator/profile', 'PUT', token, { workspace, version }),
     pumps: (cursor = '') => send<{ pumps: Pump[]; cursor: string | null }>(`operator/pumps${cursor ? `?${options({ cursor })}` : ''}`, 'GET', token),

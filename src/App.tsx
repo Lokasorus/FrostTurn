@@ -10,7 +10,7 @@ import { OfflineStatus } from './OfflineStatus';
 import { Inbox, IntakeLink } from './Inbox';
 import { LiveStatus } from './LiveStatus';
 import { useLiveSync } from './hooks/useLiveSync';
-import type { LinkAction } from './ShareTools';
+import type { LinkAction, LinkInfo } from './ShareTools';
 import { StatusRail, Timeline, type Strategy } from './Timeline';
 import { REQUEST_LIMIT, clockText, dateText, todayInIndia, type Command, type PlanSettings, type PlanView, type Plot } from './domain/model';
 import type { DirectoryPlot, Pump } from './domain/workspace';
@@ -25,7 +25,7 @@ const sections = [
   { id: 'activity', label: 'Activity log', icon: Activity },
 ] as const;
 
-function RequestList({ plan, select, edit }: { plan: PlanView; select: (plot: Plot) => void; edit: (plot: Plot) => void }) {
+function RequestList({ plan, select, edit, links, linkError }: { plan: PlanView; select: (plot: Plot) => void; edit: (plot: Plot) => void; links: Record<string, LinkInfo['state']>; linkError: boolean }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const waiting = new Set(plan.optimized.waiting);
@@ -34,8 +34,9 @@ function RequestList({ plan, select, edit }: { plan: PlanView; select: (plot: Pl
   return <section className="panel request-list"><header className="panel-heading"><div><h2>Plot requests</h2><p>{visible.length} of {plan.plots.length} requests</p></div><ArrowDownUp size={20} /></header>
     <div className="search-toolbar"><label><Search size={17} /><input aria-label="Search plots or crops" placeholder="Search plots or crops" value={search} onChange={(event) => setSearch(event.target.value)} /></label><select aria-label="Filter by status" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">All statuses</option><option value="waiting">Needs backup</option><option value="complete">Complete</option></select></div>
     <div className="requests-grid">{visible.map((plot) => <div key={plot.id} className="request-row">
-      <span><strong>{plot.name}</strong><small>{plot.crop}, {plot.minutes} min · By {clockText(plot.deadline)} IST</small></span>
-      <span className={waiting.has(plot.id) ? 'waiting-label' : 'request-state'}>{waiting.has(plot.id) ? 'Needs backup' : completed.has(plot.id) ? 'Complete' : 'Scheduled'}</span>
+      <span><strong>{plot.name}</strong><small>{plot.crop}, {plot.minutes} min · By {clockText(plot.deadline)} IST</small>
+        <small>Grower link · {links[plot.id] ?? (linkError ? 'Status unavailable' : 'Checking…')}</small></span>
+      <span className={waiting.has(plot.id) ? 'waiting-label' : 'request-state'}>{plot.deferredTo ? 'Deferred' : waiting.has(plot.id) ? 'Needs backup' : completed.has(plot.id) ? 'Complete' : 'Scheduled'}</span>
       <div className="request-actions">{!completed.has(plot.id) && plan.status !== 'COMPLETED' && <button className="button secondary" aria-label={`Edit ${plot.name}`} onClick={() => edit(plot)}>Edit</button>}
         <button className="button secondary" aria-label={`Link and QR for ${plot.name}`} onClick={() => select(plot)}>Link / QR</button>
       </div>
@@ -73,6 +74,8 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
   const [inboxRevision, setInboxRevision] = useState(0);
   const [inboxCount, setInboxCount] = useState(0);
   const [confirmations, setConfirmations] = useState<string[]>([]);
+  const [linkStates, setLinkStates] = useState<Record<string, LinkInfo['state']>>({});
+  const [linkError, setLinkError] = useState(false);
   const pumpId = selectedPump.id;
   const sync = useLiveSync(true, (since) => operatorApi(token, date, pumpId).sync(since), (value) => {
     setInboxCount(value.count ?? 0);
@@ -94,6 +97,14 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
   }, [date, token, pumpId]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (section !== 'requests' || loading || !plan) return;
+    let active = true;
+    void operatorApi(token, date, pumpId).linkStates().then(({ states }) => {
+      if (active) { setLinkStates(states); setLinkError(false); }
+    }).catch(() => { if (active) { setLinkStates({}); setLinkError(true); } });
+    return () => { active = false; };
+  }, [section, loading, plan, token, date, pumpId, inboxRevision]);
   useEffect(() => {
     let active = true;
     void operatorApi(token, date, pumpId).dates().then(({ dates }) => {
@@ -250,7 +261,7 @@ export function App({ token, profile, account, signOut, date, setDate, pump: sel
             <button className="button secondary" onClick={() => downloadPlan(plan, 'json')}>Download JSON</button>
           </div>
         </>}
-        {plan && section === 'requests' && <RequestList plan={plan} select={select} edit={(plot) => open({ type: 'edit', id: plot.id })} />}
+        {plan && section === 'requests' && <RequestList plan={plan} select={select} edit={(plot) => open({ type: 'edit', id: plot.id })} links={linkStates} linkError={linkError} />}
         {section === 'requests' && plan?.plots.length === REQUEST_LIMIT && <p role="status">This pump can schedule up to {REQUEST_LIMIT} requests per day. The directory can hold additional plots.</p>}
         {(section === 'plan' || section === 'inbox') && <div className="inbox-controls">
           <LiveStatus sync={sync} />

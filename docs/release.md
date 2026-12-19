@@ -2,29 +2,19 @@
 
 The flagship branch updates the existing `FrostTurnDemo` stack in Mumbai. The primary endpoint stays on API Gateway. AWS deployment, the video upload and the Winter Hacks submission each require explicit participant approval.
 
-## Feature status
+## Migration verdict
 
-| Phase | Feature | Status |
-| --- | --- | --- |
-| 1 | Landing, bilingual sample preview, empty workspace, three-step shed and pump onboarding, CSV starter plots, and production build gate | Real & Verified locally. The sample has no API traffic. |
-| 1 | Cognito SRP, signup, confirmation and resend, recovery, new-password challenge, profile settings, change password, sign-out and GlobalSignOut | Implemented (Pending Live AWS Deploy). Browser confirmation and recovery used a mocked transport. The in-memory Vite operator is Test-Harness Only. |
-| 1 | API Gateway scope check and independent signature, issuer, client, token-use, expiry and subject verification | Real & Verified with signed test fixtures. New AWS client settings are pending deploy. |
-| 2 | Multiple pumps, archive and restore, directory CRUD and search, CSV preview/import, day lookup, earlier-date copy, lifecycle, and publish snapshots | Real & Verified locally. Operator browser check and DynamoDB Local passed. |
-| 2 | Exact subset solver, stable tie-breaking, structured reasons, simulation, same-pump fairness, and outage history | Real & Verified locally. The exhaustive check and 14-plot test ran. |
-| 2 | Optimistic writes, ETags, conflicts, idempotent replay and mismatches, and transactional audits | Real & Verified locally using DynamoDB Local for competing writes. |
-| 3 | What-if UI, publish, conflict reapply, QR and WhatsApp, run sheet, formula-safe CSV and JSON | Real & Verified locally. |
-| 3 | Individual grower link, encrypted re-reveal, rotate, revoke, 2-day IST expiry, bilingual ticket, contacts, calendar and offline cache | Real & Verified locally. Production key generation and decryption are Implemented (Pending Live AWS Deploy). |
-| 3 | Polly neural Kajal for Hindi and Indian English, private S3 cache and presigned audio | Implemented (Pending Live AWS Deploy). Cache hits and language selection used test adapters. Browser Web Speech fallback was exercised. |
-| 3 | Live direct SMS | Explicit External Blocker / Stub. India DLT registration and approved sender and template configuration are required. |
-| 4 | Private AWS resources, least-privilege IAM, backups, alarms, dashboard, X-Ray spans, and redacted structured logs | Implemented (Pending Live AWS Deploy). CDK synthesis and the log redaction test passed. |
-| 4 | Benchmark, release runbook, portable handoff, and submission draft | Real & Verified locally. Live flagship load, demo recording and submission are Deferred until release approval and live checks. |
+Local synthesis and comparison against the archived Mumbai deployment package passed. Live replacement status remains pending until AWS returns the update change set. The AWS CLI and a temporary deployment profile were unavailable during local review.
 
-### Remaining release checks
+| Resource | Comparison against prior package |
+| --- | --- |
+| DynamoDB `Plans9BAA8338` | Same logical ID, key schema, index and TTL. Enables deletion protection and point-in-time recovery. |
+| Cognito `Operators93109ECD` | Same pool ID in the template and the same sign-in attributes. Enables deletion protection. |
+| Cognito `OperatorsOperatorWebD904A4D6` | Same client logical ID. Updates explicit SRP and refresh flows and token validity. Operators sign in again after the update. |
+| Cognito domain, API Gateway, private frontend bucket | Same logical IDs and resource properties. The API adds routes and throttles through separate resources. |
+| KMS, audio and observability | Adds the retained capability key, private S3 audio cache with 30-day expiry, dashboard, alarms and metric filters. |
 
-- Real Cognito email delivery, the temporary-password challenge, password change, and GlobalSignOut across two devices still need live testing. Cognito revokes refresh tokens. Previously issued access JWTs can verify for up to five minutes. A full reload needs sign-in again, and the selected date is preserved.
-- Real KMS encryption and reveal, Kajal playback in Mumbai, alarm and metric filter ingestion, and a backup recovery drill need a deployed environment. The existing Mumbai health URL still returned HTTP 200 during review.
-- A cached offline grower ticket can show the last published copy until its TTL or reconnection. A successful online check of a revoked token deletes that copy.
-- The directory searches by plot label prefix. The operator application uses English and the grower ticket supports Hindi and English. Review Hindi wording with a Bharatpur operator before pilot use.
+Review the AWS change set for `Replacement: True`, `Replacement: Conditional`, removal, or any required resource recreation before executing it. Stop for any destructive change to identity, persistence, frontend storage, keys, or the API. The explicitly planned retirements are the old sample API write and read routes, and the old `GET /api/grower` route becomes `ANY /api/grower` while keeping GET behavior. [AWS replacement semantics](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ResourceChange.html)
 
 ## Review and deploy in place
 
@@ -56,7 +46,7 @@ aws cloudformation wait change-set-create-complete --stack-name FrostTurnDemo --
 aws cloudformation describe-change-set --stack-name FrostTurnDemo --change-set-name $releaseName --region ap-south-1 --profile frostturn
 ```
 
-Review the change set for any replacement or removal of the Cognito pool, app client, DynamoDB table, API Gateway API or private frontend bucket. Any identity or persistence replacement blocks execution. The legacy sample write routes are expected to be removed. The new sample uses `/sample`.
+Execute only after checking the returned changes against the table above and confirming approval.
 
 ```powershell
 aws cloudformation execute-change-set --stack-name FrostTurnDemo --change-set-name $releaseName --region ap-south-1 --profile frostturn
@@ -69,5 +59,19 @@ Review [CloudFormation change set behavior](https://docs.aws.amazon.com/cli/late
 
 - CDK injects the DynamoDB table, frontend bucket, Cognito pool ID, client ID and login URL. Existing Cognito users retain their verified subject and data. The client uses SRP and refresh without adding a public client secret. No secrets need to be placed into the frontend or chat.
 - CDK injects the capability KMS ARN, enables audio through `AUDIO_ENABLED=true`, and supplies the audio bucket and origin. Disabling audio leaves the client fallback available. Keep CloudFront disabled until the account can provision it.
-- The application IAM additions are `dynamodb:BatchGetItem` on the existing table, `kms:GenerateDataKey` and `kms:Decrypt` on the new key restricted to the FrostTurn encryption context, `s3:GetObject` and `s3:PutObject` on the private audio prefix, `s3:ListBucket` on that audio bucket with a prefix condition, and `polly:SynthesizeSpeech` restricted to Mumbai. Existing DynamoDB Get/Put, exact-index Query, frontend S3 Get, logging and X-Ray permissions remain in use.
+- The application IAM additions are `dynamodb:BatchGetItem` and `dynamodb:ConditionCheckItem` scoped to the existing table, `kms:GenerateDataKey` and `kms:Decrypt` on the new key with the FrostTurn encryption context, S3 object reads/writes under `audio/*`, prefix-limited `s3:ListBucket`, and Mumbai-only `polly:SynthesizeSpeech`. Existing DynamoDB Get/Put and index Query, frontend S3 Get, logging, and X-Ray permissions remain in use. [Route throttle table](aws.md)
 - AWS Budgets can email actual and forecast spend alerts using the existing optional `BudgetEmail` parameter. Review credits and plan status in Billing. DynamoDB point-in-time recovery is enabled by default and can be controlled with `-c enablePitr=false`.
+
+## Five-minute device check after deploy
+
+Use the live URL, a laptop, a Hindi phone browser, a fresh test email account, and two synthetic plots. Keep credentials and private QR codes outside the recording.
+
+| Window | Verify |
+| --- | --- |
+| 0:00–1:00 | Confirm `/api/health`. Sign up, receive the real six-digit verification code, sign in, and confirm blank onboarding. If delivery takes longer, wait and use the built-in resend timer and spam-folder hint. |
+| 1:00–2:00 | Create a shed and a 10:00–15:00 pump. Add a 15-minute plot due by 11:30 IST. Publish and enable intake. |
+| 2:00–3:00 | Scan intake with the phone. Send a Hindi 30-minute request due by 11:30. Verify the laptop inbox updates without reload, approve and publish, and open the ticket from the phone receipt. |
+| 3:00–4:00 | Preview and publish a 10:00–11:00 outage. Confirm the Hindi notice and restoration estimate. Request tomorrow from the phone. Approve on the laptop and verify the original receipt-linked ticket, the freed 11:00 turn, and tomorrow's draft. |
+| 4:00–5:00 | Use the second plot's ticket to play Kajal, switch to airplane mode, and reload for the saved copy. Reconnect and verify an existing operator can open their earlier schedule. |
+
+Before recording, verify real password recovery, password change and GlobalSignOut, KMS-backed reveal, and CloudWatch metric ingestion. Previously issued Cognito access tokens can verify for up to five minutes. The backup recovery drill and deployed load test are separate operational checks.

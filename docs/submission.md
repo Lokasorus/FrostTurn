@@ -2,10 +2,10 @@
 
 When several growers depend on one irrigation pump, a short power cut can erase turns that need to finish before crop deadlines. The operator then has to rebuild the schedule and tell each affected grower what changed.
 
-FrostTurn gives the operator a workspace for each pump and date. They enter deadlines, preview how an outage would move turns, and publish the changes. Growers open a private Hindi or English ticket to see their turn or the missed deadline and recorded outage. They can call or message the operator to decide what to do next.
+FrostTurn gives operators a workspace for each pump and date. A grower scans the pump's QR code, sends a request in Hindi or English, and follows its private receipt. Operators preview which turns fit before they publish. After an outage, the grower sees the new turn and can confirm, request tomorrow, request a swap, or ask for help. Approving a deferral opens the freed time for another plot and adds the deferred plot to tomorrow's draft.
 
 In the fictional Bharatpur exercise, eleven of twelve turns fit after the 75-minute outage using FrostTurn. Nine fit in booking order with the same input.
 
-The AWS deployment uses API Gateway and Lambda in Mumbai, Cognito for operator accounts, DynamoDB for versioned schedules and audit history, KMS for recoverable grower links, and private S3 and Amazon Polly for bilingual playback. CloudWatch, X-Ray and CloudFormation support operations and repeatable deployment.
+The release uses API Gateway and Lambda in Mumbai, Cognito for operators, and DynamoDB transactions for the schedule, inbox decision, private ticket, and audit. KMS protects recoverable links. Private S3 serves the application and caches bilingual Kajal playback from Amazon Polly. CloudWatch, X-Ray, and CloudFormation support operations and release review.
 
 AI tools used — Codex with Impeccable, UI UX Pro Max, and Frontend Design.

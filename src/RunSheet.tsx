@@ -20,6 +20,6 @@ export function RunSheet({ plan, shed, links, done }: { plan: PlanView; shed: st
       <tr key={plot.id}><td>{clockText(start)}–{clockText(end)}</td><td>{plot.name}</td><td>{plot.crop}</td><td>{plan.completed.some(({ plotId }) => plotId === plot.id) ? 'Complete' : 'Scheduled'}</td>
         <td>{links[plot.id] && <QrImage url={links[plot.id]} label={`Grower QR for ${plot.name}`} />}</td></tr>)}</tbody></table>
     {waiting.length > 0 && <><h2>Missed turns</h2><ul>{waiting.map((plot) => <li key={plot.id}><span>{plot.name} · by {clockText(plot.deadline)} IST</span>{links[plot.id] && <QrImage url={links[plot.id]} label={`Grower QR for ${plot.name}`} />}</li>)}</ul></>}
-    <footer>Notes _____________________________________________ <br />Operator signature _________________________________</footer>
+    <footer><p>Notes</p><p>Operator signature</p></footer>
   </article>, document.body);
 }

@@ -134,7 +134,7 @@ export function Grower({ shareToken, preview }: { shareToken: string; preview?: 
   }, [language]);
 
   const Icon = view?.completed ? CircleCheck : view?.booking ? CalendarClock : CircleAlert;
-  const state = live?.deferredTo ? t.deferred : view?.completed ? t.done : view?.booking ? view.change === 'SHIFTED' ? t.shifted : t.ready : t.wait;
+  const state = view?.deferredTo ? t.deferred : view?.completed ? t.done : view?.booking ? view.change === 'SHIFTED' ? t.shifted : t.ready : t.wait;
   const phone = view?.operatorPhone && /^\+[1-9]\d{7,14}$/.test(view.operatorPhone) ? view.operatorPhone : undefined;
   const localizedTime = (value: string) => new Intl.DateTimeFormat(language === 'hi' ? 'hi-IN' : 'en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(value));
   const chooseLanguage = (choice: Language) => { setLanguage(choice); setSelectedLanguage(true); };
@@ -159,8 +159,8 @@ export function Grower({ shareToken, preview }: { shareToken: string; preview?: 
         <p className="grower-date">{dateText(view.date ?? SAMPLE_DATE, language === 'hi' ? 'hi-IN' : 'en-IN')}</p>
         {view.booking && <p className="grower-time"><bdi>{clockText(view.booking.start)}–{clockText(view.booking.end)}</bdi><small>{t.timeZone}</small></p>}
         {changed && <p className="ticket-notice" role="status">{t.changed}</p>}
-        <p>{view.completed ? t.doneHelp : view.booking ? t.readyHelp : t.waitHelp}</p>
-        {!view.booking && view.reason && <p className="ticket-reason"><strong>{growerReason(view.reason.code, language)}</strong><br />{t.required} {view.reason.requiredMinutes} · {t.available} {view.reason.availableMinutes} {t.minute}</p>}
+        <p>{view.deferredTo ? dateText(view.deferredTo, language === 'hi' ? 'hi-IN' : 'en-IN') : view.completed ? t.doneHelp : view.booking ? t.readyHelp : t.waitHelp}</p>
+        {!view.booking && !view.deferredTo && view.reason && <p className="ticket-reason"><strong>{growerReason(view.reason.code, language)}</strong><br />{t.required} {view.reason.requiredMinutes} · {t.available} {view.reason.availableMinutes} {t.minute}</p>}
         {view.outages.length > 0 && <section className="grower-outages" aria-labelledby="grower-outage-title">
           <h3 id="grower-outage-title"><ZapOff size={17} />{t.outage}</h3>
           <ul>{(view.outageDetails ?? view.outages.map((entry) => ({ ...entry, resolved: false, expectedRestore: entry.end }))).map(({ start, end, resolved, expectedRestore }, index) =>

@@ -52,6 +52,7 @@ export interface GrowerView {
   location?: string;
   pump?: string;
   booking: Slot | null;
+  deferredTo?: string;
   completed: boolean;
   updatedAt: string | null;
   outages: Slot[];

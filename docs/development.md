@@ -47,6 +47,14 @@ To include the DynamoDB integration test, [run DynamoDB Local](https://docs.aws.
 - `node --import tsx scripts/load-check.mjs` returned 300 HTTP 200 reads across eight schedules using loopback HTTP and DynamoDB Local. The target was 30 requests per second and the observed average was 28.85. Grower p50/p95/p99 were 37.05/53.42/64.95 ms. Operator p50/p95/p99 were 7.35/50.56/52.20 ms. Eight writes against one version yielded one success and seven conflicts, with the final plan at the expected version and plot count. This did not measure AWS traffic.
 - Packaged the console deployment locally. The previously deployed Mumbai API health endpoint still returned HTTP 200. This release awaits approval and real AWS smoke checks.
 
+## Two-way workflow release
+
+- The isolated dual-window browser check followed Hindi intake, a pending receipt, an inbox approval, a ticket confirmation, outage publication, and in-app deferral. The waiting plot took the freed 11:00 IST turn and the deferral updated the phone without a reload.
+- `npm test` passed 35 tests across 12 files with DynamoDB Local enabled. `npm run build` and `npm run infra -- synth --quiet` passed. The build with `VITE_FROSTTURN_ENABLE_AUTH_BYPASS=true` failed at the production gate as expected.
+- Playwright covered five landing and sample sizes, mocked Cognito sign-up, verification and recovery, operator onboarding and account settings, and compiled Hindi/English ticket signed audio renewal, offline reload and revocation cache purge. The browser capture run checked zero viewport overflow and rendered a single A4 page with 14 plots and QR codes. To reproduce the captures, set `FROSTTURN_SCREENSHOTS` to a scratch directory and run `node scripts/inbox-check.mjs`, `node scripts/browser-check.mjs`, and `node --import tsx scripts/grower-check.mjs`.
+- Compared the packaged candidate to the archived Mumbai deployment template. The Cognito pool and client, DynamoDB table, API Gateway and private frontend bucket retained their logical IDs. The next AWS step is the live change-set review. [Release review](release.md)
+- The local DynamoDB benchmark gave 300 HTTP 200 responses across eight plans at 27.83 requests per second. Grower p95 was 52.81 ms and operator p95 was 52.15 ms. Eight writes against one version yielded one success and seven conflicts. These were loopback measurements.
+
 ## Remaining challenge checkpoints
 
 The participant wants the project ready by **3:00 PM IST on Dec 20**. Follow the [release review](release.md) after deployment approval. Complete the signed-in live smoke and Mumbai Polly check before recording. The official event deadline is later on Dec 20. Request approval before uploading the video and submitting the entry.

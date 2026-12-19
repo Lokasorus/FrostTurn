@@ -111,6 +111,9 @@ describe('public request and operator inbox', () => {
     expect((await call(endpoint('inbox'), 'POST', { action: 'approve', id, todayVersion: preview.todayVersion, tomorrowVersion: preview.tomorrowVersion })).status).toBe(200);
     const result = await (await call('grower/poll', 'GET', undefined, { capability: ticket })).json();
     expect(result.ticket).toMatchObject({ booking: null, deferredTo: tomorrow, currentRequest: { status: 'APPROVED', movedTo: tomorrow } });
+    const offlineSource = await (await call('grower', 'GET', undefined, { capability: ticket })).json();
+    expect(offlineSource).toMatchObject({ booking: null, deferredTo: tomorrow });
+    expect(offlineSource).not.toHaveProperty('currentRequest');
     expect((await (await call(endpoint('plan', tomorrow))).json()).plan.status).toBe('DRAFT');
   });
 
