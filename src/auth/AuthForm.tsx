@@ -66,7 +66,7 @@ export function AuthForm({ session, initialStep, onClose }: { session: OperatorS
         case 'signup': {
           const result = await client.signUp({ username, password, options: { userAttributes: { email: username, name, ...(phone ? { phone_number: phone } : {}) } } });
           if (result.isSignUpComplete) show('signin', 'Your account is ready. Sign in to continue.');
-          else { setCooldown(30); show('verify', 'We sent a six-digit code to your email.'); }
+          else { setCooldown(30); show('verify', 'We sent a six-digit code to your email. Check your spam or junk folder if it does not arrive.'); }
           break;
         }
         case 'verify':

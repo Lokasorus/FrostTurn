@@ -7,10 +7,12 @@ import type { GrowerView } from './domain/model';
 export function GrowerAudio({ token, view, language }: { token: string; view: GrowerView; language: Language }) {
   const [loading, setLoading] = useState(false);
   const [source, setSource] = useState('');
+  const [expiry, setExpiry] = useState(0);
   const [fallback, setFallback] = useState('');
   const [speaking, setSpeaking] = useState(false);
   const player = useRef<HTMLAudioElement>(null);
   const active = useRef(true);
+  const renewal = useRef(false);
   const hindi = language === 'hi';
 
   useEffect(() => {
@@ -40,20 +42,28 @@ export function GrowerAudio({ token, view, language }: { token: string; view: Gr
     speechSynthesis.speak(voice);
   }
 
-  async function listen() {
+  async function listen(renew = false) {
     if (speaking) { speechSynthesis.cancel(); setSpeaking(false); return; }
+    if (!renew) renewal.current = false;
     setFallback('');
     setLoading(true);
     try {
       if (!navigator.onLine) { localVoice(); return; }
       const response = await api.audio(token, language);
-      if (active.current) setSource(response.url);
+      if (active.current) { setSource(response.url); setExpiry(response.expiresAt); }
     } catch { localVoice(); }
     finally { if (active.current) setLoading(false); }
   }
+  function recover() {
+    if (renewal.current) { localVoice(); return; }
+    renewal.current = true;
+    void listen(true);
+  }
 
   return <div className="grower-audio">
-    {source ? <audio ref={player} controls autoPlay src={source} onError={localVoice} />
+    {source ? <audio ref={player} controls autoPlay src={source} onEnded={() => setSource('')} onError={recover} onPlay={(event) => {
+      if (expiry && expiry <= Date.now() / 1000) { event.currentTarget.pause(); recover(); }
+    }} />
       : <button className="button primary" disabled={loading} onClick={() => void listen()}><Volume2 size={18} />{loading ? (hindi ? 'आवाज़ तैयार हो रही है…' : 'Loading audio…') : speaking ? (hindi ? 'रोकें' : 'Stop') : hindi ? 'सुनें' : 'Listen'}</button>}
     {fallback && <p className="step-label" role="status">{fallback}</p>}
   </div>;

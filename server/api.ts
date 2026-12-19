@@ -32,6 +32,7 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
       headers.set('X-Request-Id', requestId);
       headers.set('X-Content-Type-Options', 'nosniff');
       headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+      headers.set('Referrer-Policy', 'no-referrer');
       return Response.json(status >= 400 ? { ...body, requestId } : body, { status, headers });
     };
     const fail = (status: number, error: string, code = ({ 400: 'INVALID_INPUT', 401: 'SIGN_IN_REQUIRED', 404: 'NOT_FOUND', 409: 'VERSION_CONFLICT', 500: 'STORAGE_FAILURE', 503: 'TEMPORARILY_UNAVAILABLE' } as Record<number, string>)[status]) => reply(status, { error, code, requestId });
@@ -68,7 +69,7 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
         if (language !== 'en' && language !== 'hi') return fail(400, 'Choose Hindi or English.');
         try {
           const result = await audio(view, language);
-          return reply(200, { url: result.url }, { 'X-FrostTurn-Audio-Cache': result.cacheHit ? 'hit' : 'miss' });
+          return reply(200, { url: result.url, expiresAt: result.expiresAt }, { 'X-FrostTurn-Audio-Cache': result.cacheHit ? 'hit' : 'miss' });
         } catch {
           return fail(503, 'Cloud audio is temporarily unavailable.', 'AUDIO_UNAVAILABLE');
         }

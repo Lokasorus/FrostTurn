@@ -15,7 +15,8 @@ export const growerReason = (code: ReasonCode, language: Language) => reasons[co
 function spokenTime(value: number, language: Language) {
   const hours = Math.floor(value / 60);
   const minutes = value % 60;
-  return language === 'hi' ? `${hours} बजकर ${minutes} मिनट` : `${hours} hours and ${minutes} minutes`;
+  if (language === 'hi') return minutes ? `${hours} बजकर ${minutes} मिनट` : `${hours} बजे`;
+  return minutes ? `${hours} hours and ${minutes} minutes` : `${hours} hundred hours`;
 }
 
 export function audioScript(view: GrowerView, language: Language) {

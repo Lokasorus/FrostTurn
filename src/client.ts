@@ -56,7 +56,7 @@ export const api = {
       }
     }
   },
-  audio: (token: string, language: 'en' | 'hi') => send<{ url: string }>(`grower/audio?lang=${language}`, 'GET', token),
+  audio: (token: string, language: 'en' | 'hi') => send<{ url: string; expiresAt: number }>(`grower/audio?lang=${language}`, 'GET', token),
 };
 
 const pollQuery = (since: number | null) => since === null ? '' : `?sinceRevision=${since}`;

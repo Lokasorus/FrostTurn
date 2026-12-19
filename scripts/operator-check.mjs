@@ -75,9 +75,8 @@ try {
   const link = await dialog.getByRole('textbox', { name: 'Grower link' }).inputValue();
   await dialog.getByRole('button', { name: 'Show QR code' }).click();
   await dialog.getByRole('img', { name: `Grower QR code for ${plotName}` }).waitFor();
-  const whatsapp = await dialog.getByRole('link', { name: 'Share via WhatsApp' }).getAttribute('href');
-  assert.equal(new URL(whatsapp).hostname, 'wa.me');
-  assert(new URL(whatsapp).searchParams.get('text').includes(link));
+  assert.equal(new URL(link).search, '');
+  assert.equal(await dialog.locator('a[href*="wa.me"]').count(), 0);
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
   await page.setViewportSize({ width: 360, height: 850 });
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -126,7 +125,7 @@ try {
   await dialog.getByRole('button', { name: 'Confirm rotation' }).click();
   await dialog.getByText('Grower link rotated.').waitFor();
   await grower.getByRole('button', { name: 'Refresh schedule' }).click();
-  await grower.getByText('This link is unavailable. Ask your pump operator for a new one.').waitFor();
+  await grower.getByText('This link has expired or been replaced. Ask your pump operator for today’s link.').waitFor();
   await dialog.getByRole('button', { name: 'Revoke link' }).click();
   await dialog.getByRole('button', { name: 'Confirm revocation' }).click();
   await dialog.getByText('Grower link revoked.').waitFor();
@@ -171,7 +170,7 @@ try {
   await page.getByRole('button', { name: 'Account settings' }).click();
   await dialog.getByRole('button', { name: 'Sign out', exact: true }).click();
   await page.getByRole('heading', { name: 'Plan your shared pump turns' }).waitFor();
-  console.log('Passed onboarding, pump/date isolation, directory/copy, unpersisted outage preview and publish, QR/WhatsApp, print, link rotation/revocation, audit and account settings.');
+  console.log('Passed onboarding, pump/date isolation, directory/copy, unpersisted outage preview and publish, private QR sharing, print, link rotation/revocation, audit and account settings.');
 } finally {
   await browser.close();
 }

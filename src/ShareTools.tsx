@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Clipboard, ExternalLink, QrCode, RotateCw, Unlink } from 'lucide-react';
+import { Clipboard, ExternalLink, QrCode, RotateCw, Share2, Unlink } from 'lucide-react';
 import { ApiError } from './client';
-import { shareText, whatsApp, type Language } from './domain/grower-text';
+import { shareText, type Language } from './domain/grower-text';
 import type { Plot } from './domain/model';
 
 export type LinkAction = 'issue' | 'reveal' | 'rotate' | 'revoke';
-export type LinkInfo = { active: boolean; expiresAt: number | null; ticket?: { name: string; date: string; range?: { start: number; end: number } } };
+export type LinkInfo = { active: boolean; expiresAt: number | null; state: 'Active' | 'Legacy' | 'Rotated/Replaced' | 'Revoked' | 'Expired' | 'Not issued'; ticket?: { name: string; date: string; range?: { start: number; end: number } } };
 
 export function QrImage({ url, label }: { url: string; label: string }) {
   const code = QRCode.create(url, { errorCorrectionLevel: 'M' });
@@ -30,10 +30,11 @@ export function ShareTools({ plot, language, manage, info }: { plot: Plot; langu
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [ticket, setTicket] = useState<LinkInfo['ticket']>();
+  const [linkState, setLinkState] = useState<LinkInfo['state']>();
 
   useEffect(() => {
     let mounted = true;
-    void info().then((state) => { if (mounted) { setActive(state.active); setTicket(state.ticket); } }).catch((failure) => {
+    void info().then((state) => { if (mounted) { setActive(state.active); setTicket(state.ticket); setLinkState(state.state); } }).catch((failure) => {
       if (mounted && !(failure instanceof ApiError && failure.code === 'PUBLISH_REQUIRED')) setError((failure as Error).message);
     }).finally(() => { if (mounted) setPending(false); });
     return () => { mounted = false; };
@@ -48,7 +49,9 @@ export function ShareTools({ plot, language, manage, info }: { plot: Plot; langu
       setLink(next ?? '');
       setQr(false);
       setCopied(false);
-      setActive(action !== 'revoke');
+      const state = await info();
+      setActive(state.active);
+      setLinkState(state.state);
       setNotice(action === 'revoke' ? 'Grower link revoked.' : action === 'rotate' ? 'Grower link rotated.' : '');
       setConfirm(undefined);
     } catch (failure) { setError((failure as Error).message); }
@@ -56,6 +59,7 @@ export function ShareTools({ plot, language, manage, info }: { plot: Plot; langu
   }
 
   return <div className="share-tools">
+    {linkState && <p className="step-label">Grower link · {linkState}{linkState === 'Legacy' ? ' schedule' : ''}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <div className="detail-actions">
@@ -74,7 +78,9 @@ export function ShareTools({ plot, language, manage, info }: { plot: Plot; langu
           try { await navigator.clipboard.writeText(link); setCopied(true); } catch { document.querySelector<HTMLInputElement>('#grower-link')?.select(); }
         }}><Clipboard size={16} />{copied ? 'Copied' : 'Copy link'}</button>
         <button className="button secondary" aria-expanded={qr} onClick={() => setQr(!qr)}><QrCode size={16} />{qr ? 'Hide QR code' : 'Show QR code'}</button>
-        <a className="button secondary" href={whatsApp(undefined, ticket ? shareText(ticket, language, link) : link)} target="_blank" rel="noreferrer">Share via WhatsApp</a>
+        {typeof navigator.share === 'function' && <button className="button secondary" onClick={() => void navigator.share({
+          title: 'FrostTurn', text: ticket ? shareText(ticket, language, '').trim() : undefined, url: link,
+        }).catch((failure) => { if (failure.name !== 'AbortError') setError('Use Copy link to share this ticket.'); })}><Share2 size={16} />Share link</button>}
         <a className="button text-button" href={link} target="_blank" rel="noreferrer">Open grower view<ExternalLink size={15} /></a>
       </div>
       {qr && <div className="qr-panel"><QrImage url={link} label={`Grower QR code for ${plot.name}`} /><p>Scan to open this plot’s schedule.</p></div>}

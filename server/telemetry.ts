@@ -3,11 +3,17 @@ import xray from 'aws-xray-sdk-core';
 
 const routeNames = new Set(['/', '/sample', '/api/health', '/api/config', '/api/grower', '/api/grower/audio', '/api/operator/plan',
   '/api/operator/dates', '/api/operator/pumps', '/api/operator/directory', '/api/operator/directory-import', '/api/operator/profile',
-  '/api/operator/notifications', '/api/operator/fairness', '/api/operator/audit', '/api/operator/share']);
+  '/api/operator/notifications', '/api/operator/fairness', '/api/operator/audit', '/api/operator/share', '/api/operator/inbox', '/api/operator/intake',
+  '/api/operator/sync', '/api/intake', '/api/request-status', '/api/grower/poll', '/api/grower/action']);
 
 export function routeName(path: string) {
   if (routeNames.has(path)) return path;
-  if (/^\/api\/grower\/[^/]+\/audio$/.test(path)) return '/api/grower/{token}/audio';
+  const grower = /^\/api\/grower\/[^/]+\/(audio|poll|action)$/.exec(path);
+  if (grower) return `/api/grower/{token}/${grower[1]}`;
+  if (/^\/api\/intake\/[^/]+$/.test(path)) return '/api/intake/{code}';
+  if (/^\/api\/request-status\/[^/]+\/poll$/.test(path)) return '/api/request-status/{token}/poll';
+  const page = /^\/(r|g|request-status)\/[^/]+$/.exec(path);
+  if (page) return `/${page[1]}/{capability}`;
   return path.startsWith('/api/') ? '/api/unknown' : '/asset';
 }
 

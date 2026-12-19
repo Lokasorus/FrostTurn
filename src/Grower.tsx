@@ -13,7 +13,7 @@ import { LiveStatus } from './LiveStatus';
 const translations = {
   en: {
     title: 'Your pump turn', location: 'Community pump 01, Bharatpur', loading: 'Loading your turn…',
-    unavailable: 'This link is unavailable. Ask your pump operator for a new one.', retry: 'Try again', refresh: 'Refresh schedule',
+    unavailable: 'This link has expired or been replaced. Ask your pump operator for today’s link.', retry: 'Try again', refresh: 'Refresh schedule',
     ready: 'Confirmed', done: 'Completed', wait: 'No turn before deadline', shifted: 'Shifted',
     readyHelp: 'Be ready at the pump by the start of your turn. Refresh for changes.',
     doneHelp: 'Your pump operator marked this turn complete.',
@@ -29,7 +29,7 @@ const translations = {
   },
   hi: {
     title: 'पंप पर आपकी बारी', location: 'सामुदायिक पंप 01, भरतपुर', loading: 'आपकी बारी की जानकारी आ रही है…',
-    unavailable: 'यह लिंक उपलब्ध नहीं है। पंप संचालक से नया लिंक माँगें।', retry: 'फिर कोशिश करें', refresh: 'समय फिर से देखें',
+    unavailable: 'यह लिंक समाप्त हो गया है या बदल दिया गया है। आज का नया लिंक अपने पंप संचालक से माँगें।', retry: 'फिर कोशिश करें', refresh: 'समय फिर से देखें',
     ready: 'पक्की', done: 'पूर्ण', wait: 'तय समय से पहले बारी नहीं मिली', shifted: 'बदली गई',
     readyHelp: 'अपनी बारी शुरू होने से पहले पंप पर पहुँचें। बदलाव देखने के लिए समय फिर से देखें।',
     doneHelp: 'पंप संचालक ने आपकी बारी पूरी होने की पुष्टि कर दी है।',

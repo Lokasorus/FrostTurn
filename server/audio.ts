@@ -21,7 +21,8 @@ export function createAudio(store: AudioStore, synthesize: Speech) {
     if (!cacheHit) await store.put(key, await synthesize(script, language));
     const remaining = view.linkExpiresAt === undefined ? 300 : Math.floor(view.linkExpiresAt - Date.now() / 1000);
     if (remaining <= 0) throw new Error('The grower link expired during synthesis.');
-    return { url: await store.url(key, Math.min(remaining, 300)), cacheHit };
+    const lifetime = Math.min(remaining, 300);
+    return { url: await store.url(key, lifetime), expiresAt: Math.floor(Date.now() / 1000) + lifetime, cacheHit };
   };
 }
 

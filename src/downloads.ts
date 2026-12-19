@@ -17,13 +17,19 @@ export function safeCsvCell(value: string | number) {
   return `"${neutral.replaceAll('"', '""')}"`;
 }
 
+export function exportText(value: string) {
+  return value.replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|[A-Za-z0-9_-]{43}/g, '[capability removed]')
+    .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[contact removed]')
+    .replace(/(?:\+?\d[\d(). -]{8,}\d)/g, '[contact removed]');
+}
+
 export function planRows(plan: PlanView) {
   return plan.plots.map((plot) => {
     const slot = plan.optimized.bookings.find((turn) => turn.plotId === plot.id);
     return {
-      plot: plot.name, crop: plot.crop, minutes: plot.minutes, deadline: clockText(plot.deadline),
+      plot: exportText(plot.name), crop: exportText(plot.crop), minutes: plot.minutes, deadline: clockText(plot.deadline),
       starts: slot ? clockText(slot.start) : '', ends: slot ? clockText(slot.end) : '',
-      status: plan.completed.some((turn) => turn.plotId === plot.id) ? 'Complete' : slot ? 'Scheduled' : 'Missed',
+      status: plot.deferredTo ? 'Deferred' : plan.completed.some((turn) => turn.plotId === plot.id) ? 'Complete' : slot ? 'Scheduled' : 'Missed',
     };
   });
 }
@@ -31,7 +37,11 @@ export function planRows(plan: PlanView) {
 export function downloadPlan(plan: PlanView, format: 'csv' | 'json') {
   const rows = planRows(plan);
   if (format === 'csv') download(`frostturn-${plan.date}.csv`, '\uFEFF' + ['Plot,Crop,Minutes,Deadline IST,Start IST,End IST,Status', ...rows.map((row) => Object.values(row).map(safeCsvCell).join(','))].join('\r\n'), 'text/csv;charset=utf-8');
-  else download(`frostturn-${plan.date}.json`, JSON.stringify({ date: plan.date, pump: plan.settings, status: plan.status, rows, outages: plan.outages }, null, 2), 'application/json');
+  else {
+    const pump = plan.settings ? { ...plan.settings, pump: exportText(plan.settings.pump), location: exportText(plan.settings.location) } : undefined;
+    const outages = plan.outages.map(({ start, end, expectedRestore, resolved }) => ({ start, end, expectedRestore, resolved }));
+    download(`frostturn-${plan.date}.json`, JSON.stringify({ date: plan.date, pump, status: plan.status, rows, outages }, null, 2), 'application/json');
+  }
 }
 
 const utc = (date: string, minute: number) => new Date(Date.parse(`${date}T00:00:00+05:30`) + minute * 60_000).toISOString().replace(/[-:]|\.\d{3}/g, '');

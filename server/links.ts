@@ -27,6 +27,7 @@ export function createLinks(repository: Repository, sealer?: LinkSealer) {
     const plan = publishedPlan(source);
     const plot = plan?.plots.find((entry) => entry.id === share.plotId);
     if (!plan || !plot) return null;
+    if (share.planKey.startsWith('OPERATOR#') && plan.date && Date.parse(`${addDays(plan.date, 2)}T00:00:00+05:30`) <= Date.now()) return null;
     return { share, source, plan, plot, link, pointerKey: pointer(share.planKey, share.plotId) };
   }
 
@@ -57,7 +58,7 @@ export function createLinks(repository: Repository, sealer?: LinkSealer) {
       change,
       operatorPhone: profile?.kind === 'profile' ? profile.workspace.profile.phone : undefined,
       preferredLanguage: directory?.kind === 'directory' ? directory.plot.language : profile?.kind === 'profile' ? profile.workspace.profile.language : undefined,
-      linkExpiresAt: share.expiresAt,
+      linkExpiresAt: scope && plan.date ? Math.min(share.expiresAt, Math.floor(Date.parse(`${addDays(plan.date, 2)}T00:00:00+05:30`) / 1000)) : share.expiresAt,
     };
   }
 
@@ -108,7 +109,10 @@ export function createLinks(repository: Repository, sealer?: LinkSealer) {
     const valid = Boolean(existing?.sealed && existing.linkExpiresAt > Date.now() / 1000);
     if (method === 'GET') {
       const slot = plan.optimized.bookings.find((entry) => entry.plotId === plotId);
-      return reply(200, { active: valid, expiresAt: valid ? existing?.linkExpiresAt : null,
+      const state = valid ? existing!.version > 1 ? 'Rotated/Replaced' : 'Active'
+        : existing?.sealed ? 'Expired' : existing ? 'Revoked'
+          : !plan.pumpId ? 'Legacy' : 'Not issued';
+      return reply(200, { active: valid, state, expiresAt: existing?.linkExpiresAt ?? null,
         ticket: { name: plot.name, date: plan.date, range: slot && { start: slot.start, end: slot.end } } });
     }
     if (!plan.date) return fail(400, 'This schedule has no date.');

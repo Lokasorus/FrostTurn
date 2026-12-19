@@ -86,7 +86,7 @@ try {
   await context.setOffline(false);
   await operator(shareOperation, 'POST', { plotId, action: 'revoke' });
   await page.getByRole('button', { name: 'Refresh schedule' }).click();
-  await page.getByText('This link is unavailable. Ask your pump operator for a new one.').waitFor();
+  await page.getByText('This link has expired or been replaced. Ask your pump operator for today’s link.').waitFor();
   assert.equal(await page.evaluate(async () => (await (await caches.open('frostturn-grower-v1')).keys()).length), 0);
   console.log('Passed production-bundle grower ticket at 360px, Hindi and English, calendar, callback, audio fallback, offline reload, and revocation cache purge.');
 } finally {
