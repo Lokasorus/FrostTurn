@@ -4,6 +4,7 @@ import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } fr
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { audioScript, type Language } from '../src/domain/grower-text.ts';
 import type { GrowerView } from '../src/domain/model';
+import { traceAsync } from './telemetry.ts';
 
 type AudioStore = {
   has: (key: string) => Promise<boolean>;
@@ -39,9 +40,9 @@ export function pollyAudio(bucket: string, s3 = new S3Client({}), polly = new Po
     },
     url: (key, lifetime) => getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: lifetime }),
   }, async (script, language) => {
-    const { AudioStream } = await polly.send(new SynthesizeSpeechCommand({
+    const { AudioStream } = await traceAsync('polly', () => polly.send(new SynthesizeSpeechCommand({
       Engine: 'neural', VoiceId: 'Kajal', LanguageCode: language === 'hi' ? 'hi-IN' : 'en-IN', Text: script, OutputFormat: 'mp3',
-    }));
+    })));
     if (!AudioStream) throw new Error('Polly returned no audio.');
     return AudioStream.transformToByteArray();
   });

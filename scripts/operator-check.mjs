@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 const base = process.env.FROSTTURN_URL ?? 'http://127.0.0.1:4173';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 try {
-  const page = await browser.newPage({ viewport: { width: 1200, height: 850 } });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 850 } });
   const tomorrow = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
   const later = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
   const plotName = `East Plot ${Date.now().toString().slice(-5)}`;
@@ -51,6 +51,19 @@ try {
   await dialog.getByLabel('Plot name').fill(plotName);
   await dialog.getByLabel('Crop', { exact: true }).fill('Mustard');
   await dialog.getByLabel('Finish by').selectOption('720');
+  if (!process.env.FROSTTURN_OPERATOR_EMAIL && ['localhost', '127.0.0.1'].includes(new URL(base).hostname)) {
+    const status = await page.evaluate(async (date) => {
+      const query = `/api/operator/plan?date=${date}`;
+      const headers = { Authorization: 'Bearer local-operator', 'Content-Type': 'application/json' };
+      const { plan } = await (await fetch(query, { headers })).json();
+      return (await fetch(query, { method: 'PATCH', headers, body: JSON.stringify({ version: plan.version, command: { type: 'settings', settings: plan.settings } }) })).status;
+    }, tomorrow);
+    assert.equal(status, 200);
+    await dialog.getByRole('button', { name: 'Add request', exact: true }).click();
+    await dialog.getByText('Another view saved this schedule').waitFor();
+    await dialog.getByRole('button', { name: 'Review and reapply' }).click();
+    assert.equal(await dialog.getByLabel('Plot name').inputValue(), plotName);
+  }
   await dialog.getByRole('button', { name: 'Add request', exact: true }).click();
   await page.getByRole('button', { name: new RegExp(plotName) }).click();
   await dialog.getByRole('button', { name: 'Edit request' }).click();
@@ -66,6 +79,9 @@ try {
   assert.equal(new URL(whatsapp).hostname, 'wa.me');
   assert(new URL(whatsapp).searchParams.get('text').includes(link));
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await page.setViewportSize({ width: 360, height: 850 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.setViewportSize({ width: 1440, height: 850 });
   await day.fill(later);
   await page.getByRole('heading', { name: 'No schedule for this date' }).waitFor();
   await day.fill(tomorrow);

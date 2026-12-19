@@ -48,6 +48,7 @@ export function Grower({ shareToken }: { shareToken: string }) {
   });
   const [view, setView] = useState<GrowerView | null>(null);
   const latest = useRef<{ view: GrowerView; checkedAt: string } | null>(null);
+  const refreshing = useRef(false);
   const [error, setError] = useState(false);
   const [saved, setSaved] = useState(false);
   const [changed, setChanged] = useState(false);
@@ -56,6 +57,8 @@ export function Grower({ shareToken }: { shareToken: string }) {
   const t = translations[language];
 
   const refresh = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
     setLoading(true);
     setError(false);
     try {
@@ -81,10 +84,15 @@ export function Grower({ shareToken }: { shareToken: string }) {
         setView(null);
       } else if (latest.current) setSaved(true);
       setError(true);
-    } finally { setLoading(false); }
+    } finally { refreshing.current = false; setLoading(false); }
   }, [shareToken]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    const reconnect = () => void refresh();
+    reconnect();
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, [refresh]);
   useEffect(() => {
     if (!selectedLanguage && !requestedLanguage() && view?.preferredLanguage) setLanguage(view.preferredLanguage);
   }, [selectedLanguage, view?.preferredLanguage]);
@@ -109,6 +117,7 @@ export function Grower({ shareToken }: { shareToken: string }) {
       <h1>{t.title}</h1>
       {view && <p className="grower-location"><MapPin size={17} />{view.location ? `${view.pump}, ${view.location}` : t.location}</p>}
       {isLoading && !view && <p role="status">{t.loading}</p>}
+      {isLoading && view && <p role="status">{t.loading}</p>}
       {error && !view && <p role="alert" className="error-banner">{t.unavailable}</p>}
       <OfflineStatus language={language} />
       {view && <section className={`grower-ticket ${view.booking ? '' : 'grower-ticket-wait'}`} aria-live="polite">

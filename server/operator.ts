@@ -7,6 +7,7 @@ import { addDays, directoryEdit, directoryInput, entityId, FIRST_PUMP_ID, pumpEd
 import type { DirectoryRecord, IndexKey, PendingWrite, PlanRecord, Repository } from './repository';
 import type { createLinks } from './links.ts';
 import { AwsSmsDltAdapter, WhatsAppLinkAdapter } from './notifications.ts';
+import { traceSync } from './telemetry.ts';
 
 const updateSchema = z.object({ version: z.number().int().positive(), command: commandSchema });
 const profileSchema = z.object({ version: z.number().int().nonnegative(), workspace: workspaceSchema });
@@ -254,7 +255,7 @@ export async function operatorRoute(
         next = applyCommand(next, { type: 'add', plot }, randomUUID(), now);
       }
     }
-    const plan = viewPlan(next);
+    const plan = traceSync('solver', () => viewPlan(next));
     const record: PlanRecord = { kind: 'plan', operator: dateGroup(operator, stamp), plan, publishing: true };
     return await commit([{ key, record }], 'PLAN_CREATED', `${stamp}/${date.data}`, {}, scheduleSummary(plan), 201, { plan }, true, planHeaders(plan))
       ?? fail(409, 'This schedule was created in another view. Reload this date.');
@@ -294,7 +295,7 @@ export async function operatorRoute(
     if (version !== current.plan.version || (request.headers.has('if-match') && request.headers.get('if-match') !== `"${version}"`)) return conflict();
     const base = operatorPlan(current);
     if (command.type === 'complete' && base.version !== base.publishedVersion) return fail(409, 'Publish the draft before confirming a turn.', 'PUBLISH_REQUIRED');
-    const plan = viewPlan(applyCommand(base, command, randomUUID(), now));
+    const plan = traceSync('solver', () => viewPlan(applyCommand(base, command, randomUUID(), now)));
     plan.activity[0].by = actor;
     const publishing = command.type === 'publish' || command.type === 'publish-outage' || command.type === 'close-plan' || command.type === 'complete';
     if (publishing) plan.publishedVersion = plan.version;

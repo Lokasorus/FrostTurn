@@ -33,7 +33,7 @@ export const workspaceSchema = z.object({
   plots: z.array(plotInput).max(14),
 }).refine(({ plots, pump }) => plots.every((plot) => plot.deadline > pump.start && plot.deadline <= pump.end), {
   message: 'Every plot deadline must be inside the pump’s operating hours.',
-}).refine(({ plots }) => new Set(plots.map((plot) => plot.name.toLowerCase())).size === plots.length, {
+}).refine(({ plots }) => new Set(plots.map((plot) => plot.name.normalize('NFKC').toLowerCase())).size === plots.length, {
   message: 'Plot labels must be unique.',
 });
 

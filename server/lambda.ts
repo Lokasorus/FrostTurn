@@ -6,6 +6,7 @@ import { serveFrontend } from './frontend';
 import { createOperatorVerifier } from './auth';
 import { kmsLinkSealer } from './link-crypto';
 import { pollyAudio } from './audio';
+import { requestLog, traceAsync } from './telemetry';
 
 const table = process.env.TABLE_NAME;
 if (!table) throw new Error('TABLE_NAME is required.');
@@ -24,8 +25,20 @@ const s3 = frontendBucket ? new S3Client({}) : undefined;
 
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
   const requestId = event.requestContext.requestId;
+  const started = performance.now();
+  let operatorId: string | undefined;
+  function logged(status: number, body?: string, audioCacheHit?: boolean) {
+    const entry = requestLog({ requestId, path: event.rawPath, operatorId, status, body, audioCacheHit, latencyMs: performance.now() - started });
+    const write = status >= 500 ? console.error : status >= 400 ? console.warn : console.info;
+    write(entry);
+  }
+  const fail = (status: number, code: string, error: string) => {
+    const body = JSON.stringify({ error, code, requestId });
+    logged(status, body);
+    return { statusCode: status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Request-Id': requestId }, body };
+  };
   if (frontendBucket && s3 && !event.rawPath.startsWith('/api/')) {
-    return serveFrontend(event.rawPath, event.requestContext.http.method, async (key) => {
+    const response = await serveFrontend(event.rawPath, event.requestContext.http.method, async (key) => {
       try {
         const { Body } = await s3.send(new GetObjectCommand({ Bucket: frontendBucket, Key: key }));
         return Body ? Body.transformToByteArray() : null;
@@ -34,9 +47,11 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
         throw error;
       }
     }, authOrigins, requestId, process.env.AUDIO_ORIGIN);
+    logged(response.statusCode ?? 200, response.statusCode === 503 ? '{"code":"ASSET_UNAVAILABLE"}' : undefined);
+    return response;
   }
   if (event.body && event.body.length > 12_000) {
-    return { statusCode: 413, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ error: 'The update is too large.', code: 'PAYLOAD_TOO_LARGE', requestId }) };
+    return fail(413, 'PAYLOAD_TOO_LARGE', 'The update is too large.');
   }
   const headers = new Headers();
   for (const [key, value] of Object.entries(event.headers)) if (value) headers.set(key, value);
@@ -46,14 +61,15 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
     headers,
     body: event.body ? (event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body) : undefined,
   });
-  let operatorId: string | undefined;
   if (event.rawPath.startsWith('/api/operator/')) {
-    try { operatorId = await verifyOperator(headers.get('authorization')); }
+    try { operatorId = await traceAsync('auth', () => verifyOperator(headers.get('authorization'))); }
     catch {
-      console.error(JSON.stringify({ level: 'error', requestId, code: 'AUTH_UNAVAILABLE' }));
-      return { statusCode: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ error: 'Operator sign-in is temporarily unavailable.', code: 'AUTH_UNAVAILABLE', requestId }) };
+      return fail(503, 'AUTH_UNAVAILABLE', 'Operator sign-in is temporarily unavailable.');
     }
   }
   const response = await api(request, operatorId, requestId);
-  return { statusCode: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
+  const body = await response.text();
+  const audioCache = response.headers.get('X-FrostTurn-Audio-Cache');
+  logged(response.status, body, audioCache ? audioCache === 'hit' : undefined);
+  return { statusCode: response.status, headers: Object.fromEntries(response.headers), body };
 }

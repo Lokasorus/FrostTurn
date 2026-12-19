@@ -162,9 +162,15 @@ export function Directory({ token, select }: { token: string; select?: (plot: Di
           if (!file) return;
           try {
             if (file.size > 16_384) throw new Error('Choose a CSV smaller than 16 KB.');
-            setPreview(parseDirectoryCsv(await file.text()));
+            const candidates = parseDirectoryCsv(await file.text());
+            setBusy(true);
+            const service = operatorApi(token, '');
+            const matches = await Promise.all(candidates.map((entry) => service.directory(`${entry.name}#`)));
+            const duplicates = candidates.filter((entry, index) => matches[index].plots.some((plot) => plot.name.normalize('NFKC').toLowerCase() === entry.name.normalize('NFKC').toLowerCase()));
+            if (duplicates.length) throw new Error(`Already in your directory: ${duplicates.map((plot) => plot.name).join(', ')}.`);
+            setPreview(candidates);
           } catch (failure) { setError((failure as Error).message); }
-          finally { input.value = ''; }
+          finally { input.value = ''; setBusy(false); }
         }} /></label>
         <p className="step-label">CSV columns in order: plot, grower, crop, phone, language, minutes, notes.</p>
         {preview.length > 0 && <><ul className="starter-plots">{preview.map((plot) => <li key={plot.name}><strong>{plot.name}</strong><span>{plot.crop} · {plot.minutes} min</span></li>)}</ul><button className="button primary" disabled={busy} onClick={() => void importPlots()}>Import {preview.length} plots</button></>}

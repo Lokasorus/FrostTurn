@@ -1,6 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { BatchGetCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { indexKey, isCurrent, OPERATOR_DATE_INDEX, type IndexKey, type PendingWrite, type PlanRecord, type ProfileRecord, type RecordValue, type Repository } from './repository';
+import { traceAsync } from './telemetry';
 
 function storedItem(pk: string, value: RecordValue) {
   return {
@@ -21,7 +22,7 @@ export class DynamoRepository implements Repository {
   ) {}
 
   async get(pk: string) {
-    const { Item } = await this.client.send(new GetCommand({ TableName: this.tableName, Key: { pk }, ConsistentRead: true }));
+    const { Item } = await traceAsync('dynamo', () => this.client.send(new GetCommand({ TableName: this.tableName, Key: { pk }, ConsistentRead: true })));
     const value = Item?.value as RecordValue | undefined;
     return value && isCurrent(value) ? value : null;
   }
@@ -53,30 +54,30 @@ export class DynamoRepository implements Repository {
   }
 
   async upcomingDates(operator: string, from: string, descending = false) {
-    const { Items } = await this.client.send(new QueryCommand({
+    const { Items } = await traceAsync('dynamo', () => this.client.send(new QueryCommand({
       TableName: this.tableName, IndexName: OPERATOR_DATE_INDEX, Limit: 15,
       KeyConditionExpression: `#operator = :operator AND scheduledDate ${descending ? '<' : '>='} :from`,
       ScanIndexForward: !descending,
       ExpressionAttributeNames: { '#operator': 'operator' },
       ExpressionAttributeValues: { ':operator': operator, ':from': from },
       ProjectionExpression: 'scheduledDate',
-    }));
+    })));
     return (Items ?? []).map((item) => String(item.scheduledDate));
   }
 
   async indexed(group: string, prefix: string, cursor?: IndexKey, descending = false) {
-    const { Items, LastEvaluatedKey } = await this.client.send(new QueryCommand({
+    const { Items, LastEvaluatedKey } = await traceAsync('dynamo', () => this.client.send(new QueryCommand({
       TableName: this.tableName, IndexName: OPERATOR_DATE_INDEX, Limit: 20, ExclusiveStartKey: cursor,
       KeyConditionExpression: `#operator = :operator${prefix ? ' AND begins_with(scheduledDate, :prefix)' : ''}`,
       ExpressionAttributeNames: { '#operator': 'operator' },
       ExpressionAttributeValues: prefix ? { ':operator': group, ':prefix': prefix } : { ':operator': group },
       ScanIndexForward: !descending,
-    }));
+    })));
     const keys = Items as IndexKey[] | undefined;
     if (!keys?.length) return { records: [] };
-    const response = await this.client.send(new BatchGetCommand({
+    const response = await traceAsync('dynamo', () => this.client.send(new BatchGetCommand({
       RequestItems: { [this.tableName]: { Keys: keys.map(({ pk }) => ({ pk })), ConsistentRead: true } },
-    }));
+    })));
     if (response.UnprocessedKeys?.[this.tableName]?.Keys?.length) throw new Error('Index records could not be read.');
     const records = new Map((response.Responses?.[this.tableName] ?? []).map((item) => [item.pk, item.value as RecordValue]));
     return {
@@ -91,7 +92,7 @@ export class DynamoRepository implements Repository {
 
   async commit(writes: PendingWrite[]) {
     try {
-      await this.client.send(new TransactWriteCommand({
+      await traceAsync('dynamo', () => this.client.send(new TransactWriteCommand({
         TransactItems: writes.map(({ key, record, version }) => {
           const names: Record<string, string> = { '#expiry': 'expiresAt' };
           const values: Record<string, string | number> = { ':now': Math.floor(Date.now() / 1000) };
@@ -107,7 +108,7 @@ export class DynamoRepository implements Repository {
             ConditionExpression: condition, ExpressionAttributeNames: names, ExpressionAttributeValues: values,
           } };
         }),
-      }));
+      })));
       return true;
     } catch (error) {
       if (error instanceof Error && error.name === 'TransactionCanceledException' && 'CancellationReasons' in error) {

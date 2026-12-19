@@ -38,9 +38,9 @@ function localApi(): Plugin {
 export default defineConfig(({ command, mode, isPreview }) => {
   if (command === 'build') {
     const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
-    const forbidden = ['AUTH_BYPASS', 'MOCK_AUTH', 'IN_MEMORY', 'MEMORY_FALLBACK', 'LOCAL_AUTH', 'DEV_OPERATOR'];
+    const forbidden = ['AUTH_BYPASS', 'MOCK_AUTH', 'AUTH_MOCK', 'IN_MEMORY', 'IN_MEMORY_FALLBACK', 'MEMORY_FALLBACK', 'LOCAL_AUTH', 'DEV_OPERATOR'];
     for (const [name, value] of Object.entries(env)) {
-      const flag = name.replace(/^(?:VITE_)?(?:FROSTTURN_)?/, '');
+      const flag = name.replace(/^(?:VITE_)?(?:FROSTTURN_)?(?:ENABLE_)?/, '');
       if (forbidden.includes(flag) && !/^(?:false|0|off|no)?$/i.test(value ?? '')) throw new Error(`Production build blocked by ${name}.`);
     }
     if (mode !== 'production' || process.env.NODE_ENV === 'development') throw new Error('Only production mode may build FrostTurn.');

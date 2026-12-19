@@ -52,6 +52,8 @@ export function App({ token, profile, account, date, setDate, pump: selectedPump
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [upcoming, setUpcoming] = useState<string[]>([]);
+  const [datesError, setDatesError] = useState('');
+  const [fairnessError, setFairnessError] = useState('');
   const [directory, setDirectory] = useState<DirectoryPlot>();
   const [copyPrevious, setCopyPrevious] = useState(false);
   const [conflict, setConflict] = useState<ApiError['details']>();
@@ -71,13 +73,17 @@ export function App({ token, profile, account, date, setDate, pump: selectedPump
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     let active = true;
-    void operatorApi(token, date, pumpId).dates().then(({ dates }) => { if (active) setUpcoming(dates); }).catch(() => {});
+    void operatorApi(token, date, pumpId).dates().then(({ dates }) => {
+      if (active) { setUpcoming(dates); setDatesError(''); }
+    }).catch((failure) => { if (active) setDatesError(`Upcoming schedules could not load. ${(failure as Error).message}`); });
     return () => { active = false; };
   }, [token, date, pumpId]);
   useEffect(() => {
     if (dialog?.type !== 'plot') return;
     let active = true;
-    void operatorApi(token, date, pumpId).fairness().then(({ plots }) => { if (active) setFairness(plots); }).catch(() => {});
+    setFairnessError('');
+    void operatorApi(token, date, pumpId).fairness().then(({ plots }) => { if (active) setFairness(plots); })
+      .catch((failure) => { if (active) setFairnessError(`Recent missed turns could not load. ${(failure as Error).message}`); });
     return () => { active = false; };
   }, [dialog, token, date, pumpId, plan?.version]);
 
@@ -187,8 +193,9 @@ export function App({ token, profile, account, date, setDate, pump: selectedPump
         {upcoming.length > 0 && <nav className="schedule-dates" aria-label="Upcoming schedules">
           <span>Upcoming schedules</span>{upcoming.map((day) => <button key={day} className="button secondary" type="button" aria-current={day === date ? 'date' : undefined} disabled={busy} onClick={() => setDate(day)}>{dateText(day)}</button>)}
         </nav>}
+        {datesError && <p role="status" className="step-label">{datesError}</p>}
         <div className="sr-only" role="status" aria-live="polite">{notice}</div>
-        {loading && <div className="panel load-state" role="status"><span className="spinner" />Loading your pump plan…</div>}
+        {loading && <div className="panel schedule-skeleton" role="status"><strong>Loading your pump plan…</strong><div aria-hidden="true"><span /><span /><span /></div></div>}
         {!dialog && (conflictBanner || (error && <div className="error-banner" role="alert"><CircleAlert size={20} /><span>{error}</span><button className="button secondary" onClick={() => void load()}>Try again</button></div>))}
         {!loading && !error && !plan && <section className="panel no-schedule"><CalendarRange size={28} /><h2>No schedule for this date</h2>
           {selectedPump.archived ? <p>Restore this pump in Manage pumps to open a new schedule.</p> : <><p>Set the pump's operating hours, then add plot requests for this day.</p>
@@ -228,8 +235,11 @@ export function App({ token, profile, account, date, setDate, pump: selectedPump
       {dialog.type === 'what-if' && plan && <WhatIf plan={plan} busy={busy} submit={(command) => void update(command)} />}
       {dialog.type === 'request' && plan && <RequestForm plan={plan} directory={directory} browse={() => open({ type: 'picker' })} busy={busy} submit={(command) => void update(command)} />}
       {dialog.type === 'edit' && plan && selected && <RequestForm plan={plan} edited={selected} busy={busy} submit={(command) => void update(command)} />}
-      {dialog.type === 'plot' && (selected && plan ? <PlotDetails key={selected.id} plan={plan} plot={selected} busy={busy} fairness={fairness.find((entry) => entry.id === selected.id)} submit={(command) => void update(command)} share={(action) => createShare(selected.id, action)} info={() => operatorApi(token, date, pumpId).linkInfo(selected.id)}
-        language={profile.workspace.profile.language} edit={() => open({ type: 'edit', id: selected.id })} /> : <p>This plot was removed from the plan.</p>)}
+      {dialog.type === 'plot' && (selected && plan ? <>
+        {fairnessError && <p className="step-label" role="status">{fairnessError}</p>}
+        <PlotDetails key={selected.id} plan={plan} plot={selected} busy={busy} fairness={fairness.find((entry) => entry.id === selected.id)} submit={(command) => void update(command)} share={(action) => createShare(selected.id, action)} info={() => operatorApi(token, date, pumpId).linkInfo(selected.id)}
+          language={profile.workspace.profile.language} edit={() => open({ type: 'edit', id: selected.id })} />
+      </> : <p>This plot was removed from the plan.</p>)}
       {dialog.type === 'directory' && <Directory token={token} />}
       {dialog.type === 'picker' && <Directory token={token} select={(plot) => { setDirectory(plot); open({ type: 'request' }); }} />}
       {dialog.type === 'audit' && <AuditLog token={token} />}

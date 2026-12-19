@@ -43,7 +43,7 @@ export function parsePlotCsv(contents: string): PlotInput[] {
     const deadline = match ? Number(match[1] ?? match[3]) * 60 + Number(match[2] ?? 0) : NaN;
     const plot = plotInput.safeParse({ name, crop, minutes: Number(minutes), deadline });
     if (!plot.success || rest.length || [name, crop].some(unsafe)) throw new Error(`Check the fields on CSV row ${index + 2}.`);
-    const label = plot.data.name.toLowerCase();
+    const label = plot.data.name.normalize('NFKC').toLowerCase();
     if (labels.has(label)) throw new Error(`Duplicate plot on CSV row ${index + 2}.`);
     labels.add(label);
     return plot.data;

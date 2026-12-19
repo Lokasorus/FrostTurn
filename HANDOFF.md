@@ -27,6 +27,8 @@ Flagship Phase 2 adds pump switching and archive/restore, a paginated plot direc
 
 Flagship Phase 3 adds the outage preview and atomic publish, stable grower links with rotation and revocation, printable QR codes, calendar and data exports, a shipped Hindi font, an offline ticket, and the Amazon Polly audio path. New capabilities expire at midnight IST two calendar days after their schedule date. Legacy capabilities remain valid under their original expiry unless replaced or revoked. Start from `docs/development.md` for the tests and `docs/aws.md` for the release steps.
 
+Flagship Phase 4 adds AWS backups, dashboard and alarms, safe request logs, X-Ray tracing, and the mixed local benchmark. All 26 tests, three browser flows, production build, gate check and CDK synthesis passed. See `docs/release.md` for feature status, exact commands, environment, IAM changes and rollback. Wait for explicit approval before touching the live stack. The recording outline and submission draft are in `docs/demo.md` and `docs/submission.md`.
+
 FrostTurn gives each signed-in operator a persistent workspace for creating and reopening daily shared-pump schedules. Operators set pump hours, edit requests, and report outages. A grower opens a read-only link for their own plot and date in Hindi or English. The link shows the missed turn and the recorded outage with estimated restoration. The grower decides what to do next.
 
 - Use operator-supplied deadlines and pump durations. Each schedule covers one pump and date, with 15-minute slots and at most 14 requests. The public sample workspace uses fictional data. Treat local operating assumptions as unverified until a local operator confirms them.

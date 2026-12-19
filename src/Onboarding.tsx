@@ -36,7 +36,7 @@ export function Onboarding({ name, busy, error, save, signOut }: { name: string;
   function acceptPlots(entries: PlotInput[]) {
     if (!pump || entries.some((plot) => plot.deadline <= pump.start || plot.deadline > pump.end)) throw new Error('Every deadline must fall within the operating hours you just set.');
     if (entries.length > 14) throw new Error('Add at most 14 plots to the first schedule.');
-    if (new Set(entries.map((plot) => plot.name.toLowerCase())).size !== entries.length) throw new Error('Plot labels must be unique.');
+    if (new Set(entries.map((plot) => plot.name.normalize('NFKC').toLowerCase())).size !== entries.length) throw new Error('Plot labels must be unique.');
     setPlots(entries);
     setIssue('');
   }

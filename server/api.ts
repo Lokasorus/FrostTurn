@@ -28,6 +28,8 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
       const headers = new Headers(extra);
       headers.set('Cache-Control', 'no-store');
       headers.set('X-Request-Id', requestId);
+      headers.set('X-Content-Type-Options', 'nosniff');
+      headers.set('Cross-Origin-Resource-Policy', 'same-origin');
       return Response.json(status >= 400 ? { ...body, requestId } : body, { status, headers });
     };
     const fail = (status: number, error: string, code = ({ 400: 'INVALID_INPUT', 401: 'SIGN_IN_REQUIRED', 404: 'NOT_FOUND', 409: 'VERSION_CONFLICT', 500: 'STORAGE_FAILURE', 503: 'TEMPORARILY_UNAVAILABLE' } as Record<number, string>)[status]) => reply(status, { error, code, requestId });
@@ -60,10 +62,8 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
         if (language !== 'en' && language !== 'hi') return fail(400, 'Choose Hindi or English.');
         try {
           const result = await audio(view, language);
-          console.info(JSON.stringify({ level: 'info', requestId, route: 'grower-audio', audioCacheHit: result.cacheHit, status: 200 }));
-          return reply(200, { url: result.url });
-        } catch (error) {
-          console.error(JSON.stringify({ level: 'error', requestId, route: 'grower-audio', code: 'AUDIO_UNAVAILABLE', errorName: error instanceof Error ? error.name : 'Unknown' }));
+          return reply(200, { url: result.url }, { 'X-FrostTurn-Audio-Cache': result.cacheHit ? 'hit' : 'miss' });
+        } catch {
           return fail(503, 'Cloud audio is temporarily unavailable.', 'AUDIO_UNAVAILABLE');
         }
       }
@@ -113,7 +113,6 @@ export function createApi(repository: Repository, auth?: OperatorAuthConfig, ena
     } catch (error) {
       if (error instanceof PlanError) return fail(400, error.message);
       if (error instanceof LinkEncryptionError) return fail(503, 'Grower link encryption is temporarily unavailable.', 'LINK_ENCRYPTION_UNAVAILABLE');
-      console.error(JSON.stringify({ level: 'error', requestId, method, code: 'STORAGE_FAILURE', errorName: error instanceof Error ? error.name : 'Unknown' }));
       return fail(500, 'FrostTurn could not save or load your plan. Please try again.');
     }
   };

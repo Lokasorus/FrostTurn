@@ -21,6 +21,7 @@ import { OPERATOR_DATE_INDEX } from '../server/repository';
 interface FrostTurnProps extends StackProps {
   delivery: 'cloudfront' | 'gateway';
   enableAudio: boolean;
+  enablePitr: boolean;
 }
 
 export class FrostTurnStack extends Stack {
@@ -31,6 +32,8 @@ export class FrostTurnStack extends Stack {
       partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       timeToLiveAttribute: 'expiresAt',
+      deletionProtection: true,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: props.enablePitr },
       removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     });
     table.addGlobalSecondaryIndex({
@@ -52,6 +55,7 @@ export class FrostTurnStack extends Stack {
       memorySize: 512,
       timeout: Duration.seconds(8),
       tracing: lambda.Tracing.ACTIVE,
+      loggingFormat: lambda.LoggingFormat.JSON,
       logGroup: apiLogs,
       environment: { TABLE_NAME: table.tableName },
       bundling: { minify: true, target: 'node22', bundleAwsSDK: true },
@@ -100,6 +104,7 @@ export class FrostTurnStack extends Stack {
       standardAttributes: { email: { required: true, mutable: true } },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       passwordPolicy: { minLength: 12 },
+      deletionProtection: true,
       removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     });
     const loginPrefix = new CfnParameter(this, 'OperatorLoginPrefix', {
@@ -121,7 +126,7 @@ export class FrostTurnStack extends Stack {
       'ANY /api/grower/{token}/audio': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 4 },
     };
     stage.accessLogSettings = { destinationArn: accessLogs.logGroupArn, format: JSON.stringify({
-      requestId: '$context.requestId', method: '$context.httpMethod', status: '$context.status',
+      requestId: '$context.requestId', method: '$context.httpMethod', route: '$context.routeKey', status: '$context.status',
       responseLength: '$context.responseLength', integrationLatency: '$context.integration.latency',
     }) };
 
@@ -140,6 +145,7 @@ export class FrostTurnStack extends Stack {
     new deployment.BucketDeployment(this, 'UploadFrontend', {
       destinationBucket: bucket,
       sources: [deployment.Source.asset('dist')],
+      prune: false,
       distribution: edge,
       distributionPaths: edge ? ['/', '/index.html', '/mustard-field.webp', '/fonts/*', '/sw.js', '/manifest.webmanifest'] : undefined,
     });
@@ -156,6 +162,43 @@ export class FrostTurnStack extends Stack {
       evaluationPeriods: 1,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
+    const minute = Duration.minutes(1);
+    const five = Duration.minutes(5);
+    new cloudwatch.Alarm(this, 'HttpServerErrorAlarm', {
+      metric: gateway.metricServerError({ period: minute, statistic: 'Sum' }),
+      threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    new cloudwatch.Alarm(this, 'FunctionThrottleAlarm', {
+      metric: handler.metricThrottles({ period: minute, statistic: 'Sum' }),
+      threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    const metricNamespace = `FrostTurn/${this.stackName}`;
+    const eventCounter = (name: string, pattern: string) => {
+      new logs.MetricFilter(this, `${name}Filter`, {
+        logGroup: apiLogs, metricNamespace, metricName: name, filterPattern: logs.FilterPattern.literal(pattern),
+        metricValue: '1', defaultValue: 0,
+      });
+      return new cloudwatch.Metric({ namespace: metricNamespace, metricName: name, period: five, statistic: 'Sum' });
+    };
+    const conflicts = eventCounter('VersionConflict', '{ $.message.errorCode = "VERSION_CONFLICT" }');
+    const audioHit = eventCounter('AudioCacheHit', '{ $.message.audioCacheHit = true }');
+    const audioMiss = eventCounter('AudioCacheMiss', '{ $.message.audioCacheHit = false }');
+    const dashboard = new cloudwatch.Dashboard(this, 'OperationsDashboard', { defaultInterval: Duration.hours(3) });
+    dashboard.addWidgets(
+      new cloudwatch.GraphWidget({ title: 'HTTP request latency', width: 12, left: ['p50', 'p95', 'p99'].map((statistic) => gateway.metricLatency({ period: five, statistic, label: statistic })) }),
+      new cloudwatch.GraphWidget({ title: 'HTTP errors and schedule conflicts', width: 12, left: [
+        gateway.metricClientError({ period: five, statistic: 'Sum', label: 'HTTP 4xx' }),
+        gateway.metricServerError({ period: five, statistic: 'Sum', label: 'HTTP 5xx' }), conflicts,
+      ] }),
+    );
+    dashboard.addWidgets(
+      new cloudwatch.GraphWidget({ title: 'Lambda and DynamoDB throttles', width: 12, left: [
+        handler.metricErrors({ period: five }), handler.metricThrottles({ period: five }), table.metric('WriteThrottleEvents', { period: five, statistic: 'Sum' }),
+      ] }),
+      new cloudwatch.GraphWidget({ title: 'DynamoDB capacity and Polly cache', width: 12, left: [
+        table.metricConsumedReadCapacityUnits({ period: five, statistic: 'Sum' }), table.metricConsumedWriteCapacityUnits({ period: five, statistic: 'Sum' }),
+      ], right: props.enableAudio ? [audioHit, audioMiss] : [] }),
+    );
 
     const budgetEmail = new CfnParameter(this, 'BudgetEmail', {
       type: 'String', default: '', description: 'Optional email for account-wide AWS forecast and actual cost alerts.',

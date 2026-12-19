@@ -37,8 +37,7 @@ export async function serveFrontend(path: string, method: string, readAsset: Rea
       isBase64Encoded: method === 'GET',
       body: method === 'GET' ? Buffer.from(bytes).toString('base64') : undefined,
     };
-  } catch (error) {
-    console.error(JSON.stringify({ level: 'error', requestId, code: 'ASSET_UNAVAILABLE', errorName: error instanceof Error ? error.name : 'Unknown' }));
+  } catch {
     return { ...missing, statusCode: 503, body: `The FrostTurn page is temporarily unavailable. Reference: ${requestId}` };
   }
 }

@@ -16,7 +16,7 @@ export function Account({ token, profile, setProfile, close, session }: {
   const [sms, setSms] = useState('');
 
   useEffect(() => {
-    void operatorApi(token, '').notifications().then((status) => setSms(status.smsReason)).catch(() => {});
+    void operatorApi(token, '').notifications().then((status) => setSms(status.smsReason)).catch((failure) => setSms(`Notification settings are unavailable. ${(failure as Error).message}`));
   }, [token]);
 
   function open(next: typeof mode) { setMode(next); setPassword(''); setError(''); setNotice(''); }

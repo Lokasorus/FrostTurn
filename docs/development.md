@@ -40,6 +40,13 @@ To include the DynamoDB integration test, [run DynamoDB Local](https://docs.aws.
 - Added the offline grower ticket and Polly integration. Chromium verified offline reload and cache purge on revocation. The Polly cache hit and language selection have automated tests. Mumbai Polly synthesis and KMS verification remain part of the pending AWS release check.
 - Playwright verified the unpersisted preview, publish, mobile Hindi ticket, QR, WhatsApp URL, print, rotation, revocation, calendar reminder and transparent fallback when cloud audio is disabled.
 
+## Flagship Phase 4
+
+- Added API p50/p95/p99 and error metrics, schedule conflict and Polly cache counters, DynamoDB capacity and throttle tracking, Lambda alarms, redacted structured logs, and X-Ray subsegments. Point-in-time recovery and deletion protection are enabled in the flagship template.
+- `npm test` passed all 26 tests with DynamoDB Local. `npm run build` and `npm run infra -- synth --quiet` passed. Setting `VITE_FROSTTURN_ENABLE_AUTH_BYPASS=true` failed the production build as expected. Browser verification passed the sample, operator and built grower checks.
+- `node --import tsx scripts/load-check.mjs` returned 300 HTTP 200 reads across eight schedules using loopback HTTP and DynamoDB Local. The target was 30 requests per second and the observed average was 28.85. Grower p50/p95/p99 were 37.05/53.42/64.95 ms. Operator p50/p95/p99 were 7.35/50.56/52.20 ms. Eight writes against one version yielded one success and seven conflicts, with the final plan at the expected version and plot count. This did not measure AWS traffic.
+- Packaged the console deployment locally. The previously deployed Mumbai API health endpoint still returned HTTP 200. This release awaits approval and real AWS smoke checks.
+
 ## Remaining challenge checkpoints
 
-The participant wants the project ready by **3:00 PM IST on Dec 20**. On Dec 19, aim to deploy to the authorized AWS account, verify the operator and grower workflows against the live URL, and resolve any defects on a real phone. On Dec 20, finish the AWS demo recording, writeup, and repository checks. The official event deadline is later on Dec 20. Use actual Git timestamps and commit substantive changes.
+The participant wants the project ready by **3:00 PM IST on Dec 20**. Follow the [release review](release.md) after deployment approval. Complete the signed-in live smoke and Mumbai Polly check before recording. The official event deadline is later on Dec 20. Request approval before uploading the video and submitting the entry.
