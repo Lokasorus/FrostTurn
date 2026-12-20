@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../public/frostturn-icon.svg" width="84" alt="FrostTurn logo">
+  <img src="public/frostturn-icon.svg" width="84" alt="FrostTurn logo">
 </p>
 
 <h1 align="center">FrostTurn</h1>
@@ -12,19 +12,21 @@
 
 <p align="center">
   <a href="https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/"><img src="https://img.shields.io/badge/Live_app-AWS_Mumbai-2d5d48?style=for-the-badge" alt="Live app on AWS Mumbai"></a>
-  <a href="https://youtu.be/0MbrE3nzgJc"><img src="https://youtu.be/0MbrE3nzgJc" alt="Watch the 2:45 demo video"></a>
+  <a href="https://youtu.be/0MbrE3nzgJc"><img src="https://img.shields.io/badge/Demo_video-2%3A45-c4302b?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch the 2:45 demo video on YouTube"></a>
   <img src="https://img.shields.io/badge/Growers-Hindi_%2B_English-9c431f?style=for-the-badge" alt="Hindi and English">
   <a href="https://www.wemakedevs.org/aws/winter"><img src="https://img.shields.io/badge/WeMakeDevs-Winter_Hacks-52645b?style=for-the-badge" alt="WeMakeDevs Winter Hacks"></a>
 </p>
 
 <p align="center">
   <a href="https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/"><strong>Open the live app</strong></a> ·
-  <a href="media/frostturn-demo.mp4"><strong>Watch the demo</strong></a> ·
+  <a href="https://youtu.be/0MbrE3nzgJc"><strong>▶ Watch the demo</strong></a> ·
   <a href="https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/sample"><strong>Try the sample day</strong></a> ·
-  <a href="demo-transcript.md">Read the transcript</a>
+  <a href="docs/demo-transcript.md">Read the transcript</a>
 </p>
 
-![FrostTurn: the operator workspace on a laptop and a grower's Hindi turn ticket on a phone](media/screens/hero.jpg)
+<a href="https://youtu.be/0MbrE3nzgJc"><img src="docs/media/screens/demo-thumbnail.jpg" alt="Watch the 2:45 FrostTurn demo on YouTube: the operator workspace on a laptop and a grower's Hindi turn ticket on a phone"></a>
+
+<p align="center"><sub>▶ Click the image to watch the 2:45 demo on YouTube</sub></p>
 
 ---
 
@@ -44,7 +46,7 @@ Then the power cuts out. Planned turns disappear. The operator has to rebuild th
 
 In normal months, losing a pump turn by a couple of hours is an annoyance. In a North Indian winter, for rabi crops like **mustard (sarson), wheat and peas** around Bharatpur, timing can decide whether a crop is protected or takes cold damage.
 
-![A frost night: damp soil keeps the crop warmer, but a turn that slips to morning leaves it unprotected](media/screens/winter-night.jpg)
+![A frost night: damp soil keeps the crop warmer, but a turn that slips to morning leaves it unprotected](docs/media/screens/winter-night.jpg)
 
 | Winter reality | Why it matters |
 | :-- | :-- |
@@ -53,7 +55,7 @@ In normal months, losing a pump turn by a couple of hours is an annoyance. In a 
 | 🌫️ **Cold, fog and dark make checking hard** | Without a live tool, a power trip on a freezing night means walking to the pump shed in the dark, calling the operator again and again, or arguing over who got bumped. With FrostTurn, each grower checks a private link from home, listens to the ticket, and keeps an offline copy when the signal drops. |
 | 🧑‍🌾 **Farmers keep the judgment** | FrostTurn does not predict frost or override farmers with opaque automation. Growers and operators supply the real crop deadlines and pumping times. When an outage costs someone a turn, the app shows the facts and the grower decides what happens next. |
 
-![Four reasons FrostTurn matters in winter](media/screens/winter-reasons.jpg)
+![Four reasons FrostTurn matters in winter](docs/media/screens/winter-reasons.jpg)
 
 ## How it works
 
@@ -78,11 +80,11 @@ flowchart TD
 
 **3. Preview, then publish.** The request lands in the operator's inbox right away. Before approving, the operator sees the schedule before and after. Drafts stay private until the operator publishes. The grower's receipt then opens a private turn ticket.
 
-![A grower's Hindi request arriving live in the operator's inbox](media/screens/grower-request.jpg)
+![A grower's Hindi request arriving live in the operator's inbox](docs/media/screens/grower-request.jpg)
 
 **4. When the power cuts out.** The operator previews the outage first: which turns still fit, and which plot gets pushed out. Then they publish it with an estimated restoration time. Every affected grower's ticket updates within seconds, in their own language.
 
-![The operator publishes an outage and the grower's Hindi ticket updates at once](media/screens/power-cut.jpg)
+![The operator publishes an outage and the grower's Hindi ticket updates at once](docs/media/screens/power-cut.jpg)
 
 **5. The grower decides.** Confirm the turn, ask to move to tomorrow, request a swap, or ask for help. When the operator approves a move to tomorrow, FrostTurn re-plans today, gives the freed slot to a waiting plot, and adds the deferred plot to tomorrow's draft.
 
@@ -120,11 +122,11 @@ flowchart TD
 </tr>
 </table>
 
-![Manage pumps: one operator, several pumps](media/screens/operator-pumps.jpg)
+![Manage pumps: one operator, several pumps](docs/media/screens/operator-pumps.jpg)
 
 ## Results
 
-![After a 75-minute outage, 11 of 12 turns finish on time with FrostTurn, compared with 9 by booking order](media/screens/results.jpg)
+![After a 75-minute outage, 11 of 12 turns finish on time with FrostTurn, compared with 9 by booking order](docs/media/screens/results.jpg)
 
 | After a 75-minute outage | On-time turns |
 | :-- | :-: |
@@ -137,7 +139,7 @@ flowchart TD
 
 Everything runs in **Mumbai (`ap-south-1`)**.
 
-![FrostTurn architecture on AWS](media/screens/aws-architecture.jpg)
+![FrostTurn architecture on AWS](docs/media/screens/aws-architecture.jpg)
 
 | Service | What it does for FrostTurn |
 | :-- | :-- |
@@ -158,13 +160,14 @@ Everything runs in **Mumbai (`ap-south-1`)**.
 
 ## Try it
 
-![Scan the QR code to open FrostTurn live on AWS](media/screens/live-link.jpg)
+![Scan the QR code to open FrostTurn live on AWS](docs/media/screens/live-link.jpg)
 
 | What | Where |
 | :-- | :-- |
 | 🌐 **Live app** | [n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/) |
-| 🎬 **Demo video (2:45)** | [frostturn-demo.mp4](https://youtu.be/0MbrE3nzgJc) |
+| 🎬 **Demo video (2:45)** | [Watch on YouTube](https://youtu.be/0MbrE3nzgJc) |
 | 🌾 **Sample day** | [Read-only fictional plan](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/sample) |
+| 📚 **Project docs** | [Product brief](PRODUCT.md) · [Design](DESIGN.md) · [AWS](docs/aws.md) · [Development](docs/development.md) · [Release](docs/release.md) · [Demo outline](docs/demo.md) |
 | 💻 **Run it locally** | Node.js 22 or later, then the commands below |
 
 ```bash
