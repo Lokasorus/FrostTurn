@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/"><img src="https://img.shields.io/badge/Live_app-AWS_Mumbai-2d5d48?style=for-the-badge" alt="Live app on AWS Mumbai"></a>
-  <a href="media/frostturn-demo.mp4"><img src="https://img.shields.io/badge/Demo_video-2%3A45-18362b?style=for-the-badge" alt="Watch the 2:45 demo video"></a>
+  <a href="https://youtu.be/0MbrE3nzgJc"><img src="https://img.shields.io/badge/Demo_video-2%3A45-18362b?style=for-the-badge" alt="Watch the 2:45 demo video"></a>
   <img src="https://img.shields.io/badge/Growers-Hindi_%2B_English-9c431f?style=for-the-badge" alt="Hindi and English">
   <a href="https://www.wemakedevs.org/aws/winter"><img src="https://img.shields.io/badge/WeMakeDevs-Winter_Hacks-52645b?style=for-the-badge" alt="WeMakeDevs Winter Hacks"></a>
 </p>
