@@ -45,16 +45,12 @@ Then the power cuts out. Planned turns disappear. The operator has to rebuild th
 
 In normal months, losing a pump turn by a couple of hours is an annoyance. In a North Indian winter, for rabi crops like **mustard (sarson), wheat and peas** around Bharatpur, timing can decide whether a crop is protected or takes cold damage.
 
-![A frost night: damp soil keeps the crop warmer, but a turn that slips to morning leaves it unprotected](docs/media/screens/winter-night.jpg)
-
 | Winter reality | Why it matters |
 | :-- | :-- |
 | ❄️ **Cold nights have hard deadlines** | Before a cold snap or frost (*pala*), farmers lightly irrigate because damp soil holds more heat and releases it slowly overnight. That warmth has to arrive **before** the coldest hours. Miss the turn until morning, and the crop has already faced the coldest night unprotected. |
 | ⚡ **One outage squeezes the whole pump** | Winter evenings leave little slack between requests. With first-come, first-served, one long or late-deadline plot can use up the remaining hours and push several urgent plots past their deadlines. FrostTurn re-packs 15-minute slots around the recorded outage so as many plots as possible still finish on time. |
 | 🌫️ **Cold, fog and dark make checking hard** | Without a live tool, a power trip on a freezing night means walking to the pump shed in the dark, calling the operator again and again, or arguing over who got bumped. With FrostTurn, each grower checks a private link from home, listens to the ticket, and keeps an offline copy when the signal drops. |
 | 🧑‍🌾 **Farmers keep the judgment** | FrostTurn does not predict frost or override farmers with opaque automation. Growers and operators supply the real crop deadlines and pumping times. When an outage costs someone a turn, the app shows the facts and the grower decides what happens next. |
-
-![Four reasons FrostTurn matters in winter](docs/media/screens/winter-reasons.jpg)
 
 ## How it works
 
@@ -79,11 +75,7 @@ flowchart TD
 
 **3. Preview, then publish.** The request lands in the operator's inbox right away. Before approving, the operator sees the schedule before and after. Drafts stay private until the operator publishes. The grower's receipt then opens a private turn ticket.
 
-![A grower's Hindi request arriving live in the operator's inbox](docs/media/screens/grower-request.jpg)
-
 **4. When the power cuts out.** The operator previews the outage first: which turns still fit, and which plot gets pushed out. Then they publish it with an estimated restoration time. Every affected grower's ticket updates within seconds, in their own language.
-
-![The operator publishes an outage and the grower's Hindi ticket updates at once](docs/media/screens/power-cut.jpg)
 
 **5. The grower decides.** Confirm the turn, ask to move to tomorrow, request a swap, or ask for help. When the operator approves a move to tomorrow, FrostTurn re-plans today, gives the freed slot to a waiting plot, and adds the deferred plot to tomorrow's draft.
 
@@ -121,11 +113,7 @@ flowchart TD
 </tr>
 </table>
 
-![Manage pumps: one operator, several pumps](docs/media/screens/operator-pumps.jpg)
-
 ## Results
-
-![After a 75-minute outage, 11 of 12 turns finish on time with FrostTurn, compared with 9 by booking order](docs/media/screens/results.jpg)
 
 | After a 75-minute outage | On-time turns |
 | :-- | :-: |
@@ -137,8 +125,6 @@ flowchart TD
 ## Built on AWS
 
 Everything runs in **Mumbai (`ap-south-1`)**.
-
-![FrostTurn architecture on AWS](docs/media/screens/aws-architecture.jpg)
 
 | Service | What it does for FrostTurn |
 | :-- | :-- |
@@ -158,8 +144,6 @@ Everything runs in **Mumbai (`ap-south-1`)**.
 - 🧪 **Verified.** 35 automated tests across 12 files, including transactions, expiry, withdrawal, deferral and swaps. Browser checks covered five layout sizes, the dual-window Hindi flow and an offline reload.
 
 ## Try it
-
-![Scan the QR code to open FrostTurn live on AWS](docs/media/screens/live-link.jpg)
 
 | What | Where |
 | :-- | :-- |
