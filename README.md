@@ -163,7 +163,7 @@ Everything runs in **Mumbai (`ap-south-1`)**.
 | What | Where |
 | :-- | :-- |
 | 🌐 **Live app** | [n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/) |
-| 🎬 **Demo video (2:45)** | [frostturn-demo.mp4](media/frostturn-demo.mp4) · [captions](media/frostturn-demo.srt) · [transcript](demo-transcript.md) |
+| 🎬 **Demo video (2:45)** | [frostturn-demo.mp4]([media/frostturn-demo.mp4](https://youtu.be/0MbrE3nzgJc)) |
 | 🌾 **Sample day** | [Read-only fictional plan](https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/sample) |
 | 💻 **Run it locally** | Node.js 22 or later, then the commands below |
 
