@@ -21,7 +21,6 @@
   <a href="https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/"><strong>Open the live app</strong></a> ·
   <a href="https://youtu.be/0MbrE3nzgJc"><strong>▶ Watch the demo</strong></a> ·
   <a href="https://n0zvqtkqk6.execute-api.ap-south-1.amazonaws.com/sample"><strong>Try the sample day</strong></a> ·
-  <a href="docs/demo-transcript.md">Read the transcript</a>
 </p>
 
 <a href="https://youtu.be/0MbrE3nzgJc"><img src="docs/media/screens/demo-thumbnail.jpg" alt="Watch the 2:45 FrostTurn demo on YouTube: the operator workspace on a laptop and a grower's Hindi turn ticket on a phone"></a>
